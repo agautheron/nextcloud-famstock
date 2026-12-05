@@ -12,7 +12,8 @@ All notable changes to FamStock. Format: [Keep a Changelog](https://keepachangel
 - Loans: items lent to or borrowed from someone, with contact, expected return date, notes and
   history; filters for lent, borrowed, overdue and given-back items; name suggestions.
 - Nextcloud notification when a loan is overdue (background job, every 6 hours).
-- OCS: `POST /categories`; items carry `extra` and `loans`, categories carry `fields`.
+- OCS: `POST /categories`; items carry `extra` and `loans`, categories carry `fields`; the
+  capability and the sync answer list the available `features`.
 
 ### Changed
 - Dates are shown in the Nextcloud language rather than the browser's.

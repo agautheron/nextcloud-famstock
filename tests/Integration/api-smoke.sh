@@ -185,11 +185,13 @@ call DELETE "$APP/admin/categories/$LUGE_ID"; expect 200 "delete OCS category"
 ocs GET "$BASE/ocs/v2.php/cloud/capabilities"; expect 200 "capabilities"
 check "$(json ocs.data.capabilities.famstock.apiVersion)" "1" "famstock capability"
 check "$(json ocs.data.capabilities.famstock.access)" "true" "capability says access granted"
+grep -q '"features":\["create-categories","fields","loans"\]' "$TMP/body" || fail "capability lists the features"
 
 ocs GET "$OCS/items"; expect 200 "OCS full sync"
 check "$(json ocs.data.full)" "true" "full sync flagged"
 grep -q "\"id\":$ID," "$TMP/body" || fail "OCS lists the item"
 grep -q '"categories":\[' "$TMP/body" || fail "OCS sync includes categories"
+grep -q '"features":\[' "$TMP/body" || fail "OCS sync includes the features"
 SINCE="$(json ocs.data.serverTime)"
 
 ocs PUT "$OCS/items/$ID" -H 'Content-Type: application/json' --data '{"location":"Garage","baseRevision":3}'

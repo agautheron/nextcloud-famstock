@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\FamStock\Controller;
 
 use OCA\FamStock\AppInfo\Application;
+use OCA\FamStock\Capabilities;
 use OCA\FamStock\Service\AccessService;
 use OCA\FamStock\Service\CategoryService;
 use OCA\FamStock\Service\ItemService;
@@ -68,12 +69,12 @@ class ApiV1Controller extends OCSController {
 
 	/**
 	 * Full inventory, or only what changed since a previous `serverTime`.
-	 * Always includes the categories, so one call is enough to sync.
+	 * Always includes the categories and the API features, so one call is enough to sync.
 	 */
 	#[NoAdminRequired]
 	public function items(?int $since = null): Response {
 		return $this->guarded(fn () => $this->service->changesSince($since)
-			+ ['categories' => $this->categories->findAll()]);
+			+ ['categories' => $this->categories->findAll(), 'features' => Capabilities::FEATURES]);
 	}
 
 	#[NoAdminRequired]

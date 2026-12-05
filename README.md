@@ -95,7 +95,7 @@ Base : `/ocs/v2.php/apps/famstock/api/v1`, authentification basique (de préfér
 |---|---|---|
 | GET | `/categories` | catégories (clé, nom, icône, libellé de taille, `fields`) |
 | POST | `/categories` | création d'une catégorie par un utilisateur (`name`, `icon`, `sizeLabel`, `sizeHint`, `fields`) |
-| GET | `/items?since=<serverTime>` | synchro : `items`, `deleted` (ids supprimés), `categories`, `serverTime`, `full` |
+| GET | `/items?since=<serverTime>` | synchro : `items`, `deleted` (ids supprimés), `categories`, `features`, `serverTime`, `full` |
 | POST | `/items` | création (JSON) |
 | GET / PUT / DELETE | `/items/{id}` | lecture, modification partielle, suppression |
 | POST / GET / DELETE | `/items/{id}/photo` | photo (`multipart/form-data`, champ `photo` ; `?size=thumb`) |
@@ -105,7 +105,8 @@ et le renvoie comme `since` la fois suivante pour ne recevoir que les changement
 Chaque article a une `revision` ; en envoyant `baseRevision` (corps JSON pour PUT, paramètre pour
 DELETE), le serveur répond **409** avec `current` (la version actuelle) si l'article a été modifié
 entre-temps. La capability `famstock` (`/ocs/v2.php/cloud/capabilities`) indique que l'app est
-installée, la version de l'API et si l'utilisateur y a accès.
+installée, la version de l'API, les fonctions disponibles (`features` : `create-categories`, `fields`,
+`loans` depuis la 1.2) et si l'utilisateur y a accès.
 
 Depuis la 1.2, un article contient aussi `extra` (objet `clé du champ → valeur texte`, `"1"` pour oui)
 et `loans` (historique complet, du plus ancien au plus récent) :
