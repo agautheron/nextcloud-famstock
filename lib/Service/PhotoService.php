@@ -70,7 +70,7 @@ class PhotoService {
 
 		$w = imagesx($src);
 		$h = imagesy($src);
-		$ratio = min(1.0, $max / max($w, $h));
+		$ratio = min(1.0, (float)$max / (float)max($w, $h));
 		$nw = max(1, (int)round((float)$w * $ratio));
 		$nh = max(1, (int)round((float)$h * $ratio));
 
