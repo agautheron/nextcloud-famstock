@@ -1,0 +1,201 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # every Monday: catch new Nextcloud releases and upstream API changes
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    name: Compute test matrix
+    runs-on: ubuntu-latest
+    outputs:
+      supported: ${{ steps.m.outputs.supported }}
+      next: ${{ steps.m.outputs.next }}
+      unit: ${{ steps.m.outputs.unit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: m
+        run: python3 .github/scripts/nc_matrix.py >> "$GITHUB_OUTPUT"
+
+  lint:
+    name: Lint (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+      - name: PHP syntax
+        run: find appinfo lib templates tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Shell syntax
+        run: bash -n tests/Integration/api-smoke.sh
+
+  info-xml:
+    name: Validate info.xml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libxml2-utils
+      - run: |
+          curl -fsSL -o info.xsd https://apps.nextcloud.com/schema/apps/info.xsd
+          xmllint --noout --schema info.xsd appinfo/info.xml
+
+  code-style:
+    name: Coding standard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer
+      - run: composer install --no-interaction --no-progress
+      - run: composer cs:check
+
+  unit:
+    name: Unit + Psalm (${{ matrix.ocp }}, PHP ${{ matrix.php }})
+    needs: matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.unit) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gd, exif, mbstring
+          coverage: none
+          tools: composer
+      - name: Use the Nextcloud ${{ matrix.ocp }} public API
+        run: |
+          composer config platform.php ${{ matrix.php }}
+          composer remove --dev --no-update nextcloud/coding-standard
+          composer require --dev --no-interaction --no-progress -W "nextcloud/ocp:dev-${{ matrix.ocp }}"
+      - name: PHPUnit
+        run: composer test:unit
+      - name: Psalm
+        run: composer psalm
+
+  integration:
+    name: NC ${{ matrix.server }} / PHP ${{ matrix.php }} / ${{ matrix.db }}
+    needs: matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.supported) }}
+    services:
+      mysql:
+        image: ${{ matrix.db == 'mysql' && 'mariadb:11.4' || '' }}
+        env:
+          MARIADB_ROOT_PASSWORD: rootpassword
+          MARIADB_DATABASE: nextcloud
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+      postgres:
+        image: ${{ matrix.db == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_PASSWORD: rootpassword
+          POSTGRES_DB: nextcloud
+        ports: ['5432:5432']
+        options: --health-cmd=pg_isready --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/nextcloud-integration
+        with:
+          server: ${{ matrix.server }}
+          php: ${{ matrix.php }}
+          db: ${{ matrix.db }}
+
+  next-versions:
+    name: Upcoming NC ${{ matrix.version }} (informative)
+    needs: matrix
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.next) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: test
+        uses: ./.github/actions/nextcloud-integration
+        with:
+          server: ${{ matrix.server }}
+          php: ${{ matrix.php }}
+          db: ${{ matrix.db }}
+          force: 'true'
+      - name: Open an issue for a new Nextcloud release
+        # only for real releases (stableNN), not for master, and only from the weekly run
+        if: always() && matrix.version != 'master' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+          OUTCOME: ${{ steps.test.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OUTCOME" = "success" ]; then
+            TITLE="Nextcloud $VERSION : les tests passent, augmenter max-version"
+            BODY="Nextcloud $VERSION est disponible et FamStock fonctionne dessus (tests d'intégration OK).
+
+          Il suffit de passer \`max-version\` à $VERSION dans \`appinfo/info.xml\`.
+
+          Exécution : $RUN_URL"
+          else
+            TITLE="Nextcloud $VERSION : FamStock est incompatible"
+            BODY="Les tests d'intégration échouent sur Nextcloud $VERSION.
+
+          Exécution : $RUN_URL"
+          fi
+          if gh issue list --state open --search "in:title \"$TITLE\"" --json title --jq '.[].title' | grep -qxF "$TITLE"; then
+            echo "Issue already open: $TITLE"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+  summary:
+    name: All required checks
+    if: always()
+    needs: [lint, info-xml, code-style, unit, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '${{ toJSON(needs) }}' | python3 -c 'import json,sys; n=json.load(sys.stdin); bad={k:v["result"] for k,v in n.items() if v["result"]!="success"}; print(bad or "all green"); sys.exit(1 if bad else 0)'

@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>famstock</id>
+	<name>FamStock</name>
+	<summary>Inventaire familial : chaussures, vélos, skis et chaussures de ski</summary>
+	<description><![CDATA[Gérez simplement le stock d'équipement de la famille :
+chaussures, vélos, skis de descente et chaussures de ski.
+
+- un inventaire commun à toute la famille
+- propriétaire, taille / pointure, quantité, emplacement, état, date et prix d'achat
+- une photo par article (prise directement depuis le téléphone)
+- recherche, filtres et export CSV]]></description>
+	<version>1.0.0</version>
+	<licence>agpl</licence>
+	<author>Arthur Gautheron</author>
+	<namespace>FamStock</namespace>
+	<category>organization</category>
+	<bugs>https://github.com/agautheron/nextcloud-famstock/issues</bugs>
+	<dependencies>
+		<php min-version="8.1"/>
+		<nextcloud min-version="28" max-version="35"/>
+	</dependencies>
+	<navigations>
+		<navigation>
+			<name>FamStock</name>
+			<route>famstock.page.index</route>
+			<icon>app.svg</icon>
+		</navigation>
+	</navigations>
+</info>

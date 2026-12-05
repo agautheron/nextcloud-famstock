@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\FamStock\Service;
+
+use OCP\Files\IAppData;
+use OCP\Files\NotFoundException as FileNotFoundException;
+use OCP\Files\SimpleFS\ISimpleFile;
+use OCP\Files\SimpleFS\ISimpleFolder;
+
+/**
+ * Stores one photo per item in the app data folder (shared by every user),
+ * as a normalised JPEG plus a small thumbnail for the grid view.
+ */
+class PhotoService {
+	public const MAX_SIZE = 1600;
+	public const THUMB_SIZE = 400;
+	public const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+	public function __construct(
+		private IAppData $appData,
+	) {
+	}
+
+	/** @throws ValidationException */
+	public function store(int $itemId, string $imageData): void {
+		if ($imageData === '' || strlen($imageData) > self::MAX_UPLOAD_BYTES) {
+			throw new ValidationException(['photo' => 'Image vide ou trop lourde (25 Mo max).']);
+		}
+		$full = self::toJpeg($imageData, self::MAX_SIZE, 85);
+		$thumb = self::toJpeg($imageData, self::THUMB_SIZE, 80);
+
+		$folder = $this->folder();
+		$this->put($folder, self::name($itemId, false), $full);
+		$this->put($folder, self::name($itemId, true), $thumb);
+	}
+
+	/** @throws FileNotFoundException */
+	public function get(int $itemId, bool $thumb): ISimpleFile {
+		return $this->folder()->getFile(self::name($itemId, $thumb));
+	}
+
+	public function delete(int $itemId): void {
+		$folder = $this->folder();
+		foreach ([false, true] as $thumb) {
+			try {
+				$folder->getFile(self::name($itemId, $thumb))->delete();
+			} catch (FileNotFoundException) {
+			}
+		}
+	}
+
+	/**
+	 * Decodes any GD-supported image, applies the EXIF orientation,
+	 * scales it down to fit $max x $max and re-encodes it as JPEG
+	 * (transparent areas become white).
+	 *
+	 * @throws ValidationException
+	 */
+	public static function toJpeg(string $data, int $max, int $quality): string {
+		$src = @imagecreatefromstring($data);
+		if ($src === false) {
+			throw new ValidationException(['photo' => 'Format d\'image non supporté (utilisez JPEG, PNG ou WebP).']);
+		}
+		$src = self::orient($src, $data);
+
+		$w = imagesx($src);
+		$h = imagesy($src);
+		$ratio = min(1.0, $max / max($w, $h));
+		$nw = max(1, (int)round($w * $ratio));
+		$nh = max(1, (int)round($h * $ratio));
+
+		$dst = imagecreatetruecolor($nw, $nh);
+		imagefill($dst, 0, 0, (int)imagecolorallocate($dst, 255, 255, 255));
+		imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+
+		ob_start();
+		imagejpeg($dst, null, $quality);
+		return (string)ob_get_clean();
+	}
+
+	private static function orient(\GdImage $img, string $data): \GdImage {
+		if (!function_exists('exif_read_data') || !str_starts_with($data, "\xFF\xD8")) {
+			return $img;
+		}
+		$stream = fopen('php://memory', 'r+b');
+		if ($stream === false) {
+			return $img;
+		}
+		fwrite($stream, $data);
+		rewind($stream);
+		$exif = @exif_read_data($stream);
+		fclose($stream);
+		$orientation = is_array($exif) ? (int)($exif['Orientation'] ?? 1) : 1;
+
+		$rotated = match ($orientation) {
+			3, 4 => imagerotate($img, 180, 0),
+			5, 6 => imagerotate($img, -90, 0),
+			7, 8 => imagerotate($img, 90, 0),
+			default => $img,
+		};
+		if ($rotated === false) {
+			return $img;
+		}
+		if (in_array($orientation, [2, 4, 5, 7], true)) {
+			imageflip($rotated, IMG_FLIP_HORIZONTAL);
+		}
+		return $rotated;
+	}
+
+	private static function name(int $itemId, bool $thumb): string {
+		return 'item-' . $itemId . ($thumb ? '-thumb' : '') . '.jpg';
+	}
+
+	private function folder(): ISimpleFolder {
+		try {
+			return $this->appData->getFolder('photos');
+		} catch (FileNotFoundException) {
+			return $this->appData->newFolder('photos');
+		}
+	}
+
+	private function put(ISimpleFolder $folder, string $name, string $content): void {
+		try {
+			$file = $folder->getFile($name);
+		} catch (FileNotFoundException) {
+			$file = $folder->newFile($name);
+		}
+		$file->putContent($content);
+	}
+}
