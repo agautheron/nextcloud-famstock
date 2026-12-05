@@ -38,6 +38,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setCreatedAt(int $createdAt)
  * @method int getUpdatedAt()
  * @method void setUpdatedAt(int $updatedAt)
+ * @method int getRevision()
+ * @method void setRevision(int $revision)
  */
 class Item extends Entity implements JsonSerializable {
 	protected $category = '';
@@ -55,6 +57,7 @@ class Item extends Entity implements JsonSerializable {
 	protected $createdBy = '';
 	protected $createdAt = 0;
 	protected $updatedAt = 0;
+	protected $revision = 1;
 
 	public function __construct() {
 		$this->addType('quantity', 'integer');
@@ -62,6 +65,7 @@ class Item extends Entity implements JsonSerializable {
 		$this->addType('hasPhoto', 'boolean');
 		$this->addType('createdAt', 'integer');
 		$this->addType('updatedAt', 'integer');
+		$this->addType('revision', 'integer');
 	}
 
 	public function jsonSerialize(): array {
@@ -82,6 +86,7 @@ class Item extends Entity implements JsonSerializable {
 			'createdBy' => $this->createdBy,
 			'createdAt' => (int)$this->createdAt,
 			'updatedAt' => (int)$this->updatedAt,
+			'revision' => (int)$this->revision,
 		];
 	}
 }

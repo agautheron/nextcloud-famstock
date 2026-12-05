@@ -31,6 +31,29 @@ class ItemMapper extends QBMapper {
 	}
 
 	/**
+	 * Items created or modified at or after $since (unix time).
+	 *
+	 * @return Item[]
+	 */
+	public function findUpdatedSince(int $since): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from(self::TABLE)
+			->where($qb->expr()->gte('updated_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_INT)))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	public function countByCategory(string $category): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->count('*'))->from(self::TABLE)
+			->where($qb->expr()->eq('category', $qb->createNamedParameter($category)));
+		$result = $qb->executeQuery();
+		$count = (int)$result->fetchOne();
+		$result->closeCursor();
+		return $count;
+	}
+
+	/**
 	 * @return Item[]
 	 */
 	public function findAll(?string $category = null): array {

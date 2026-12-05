@@ -3,24 +3,56 @@
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>famstock</id>
 	<name>FamStock</name>
-	<summary>Inventaire familial : chaussures, vélos, skis et chaussures de ski</summary>
-	<description><![CDATA[Gérez simplement le stock d'équipement de la famille :
-chaussures, vélos, skis de descente et chaussures de ski.
+	<name lang="fr">FamStock</name>
+	<summary>Family inventory of shoes, bikes, skis and other gear</summary>
+	<summary lang="fr">Inventaire familial : chaussures, vélos, skis et autres équipements</summary>
+	<description><![CDATA[Keep track of your family's gear: who owns what, which size, where it is stored and what can be handed down.
 
-- un inventaire commun à toute la famille
-- propriétaire, taille / pointure, quantité, emplacement, état, date et prix d'achat
-- une photo par article (prise directement depuis le téléphone)
-- recherche, filtres et export CSV]]></description>
-	<version>1.0.0</version>
+- **Shared inventory** for the whole family (optionally restricted to one group)
+- **Categories managed by the administrator**: shoes, bikes, skis and ski boots out of the box, add your own (rollers, helmets, coats…) with their own size label
+- For each item: owner, size, quantity, storage location, condition (new → to give away), purchase date and price, notes and **a photo**
+- Mobile-friendly: take the picture with your phone, +/- quantity buttons, suggestions for owners, brands and locations
+- **QR labels** to print and stick on boxes or skis: scanning one opens the item
+- Search, filters, **CSV export**
+- **OCS API** with offline sync support, used by the [FamStock Android app](https://github.com/agautheron/nextcloud-famstock-android) (available on F-Droid)
+
+No build step, no external service: pictures are stored in Nextcloud's app data.]]></description>
+	<description lang="fr"><![CDATA[Suivez l'équipement de la famille : à qui appartient quoi, quelle taille, où c'est rangé et ce qui peut être transmis.
+
+- **Inventaire commun** à toute la famille (réservable à un groupe)
+- **Catégories gérées par l'administrateur** : chaussures, vélos, skis et chaussures de ski par défaut, ajoutez les vôtres (rollers, casques, manteaux…) avec leur propre libellé de taille
+- Pour chaque article : propriétaire, taille, quantité, emplacement, état (neuf → à donner), date et prix d'achat, notes et **une photo**
+- Pensé pour le téléphone : photo prise directement, boutons +/- pour la quantité, suggestions des propriétaires, marques et emplacements
+- **Étiquettes QR** à imprimer et coller sur les boîtes ou les skis : les scanner ouvre la fiche
+- Recherche, filtres, **export CSV**
+- **API OCS** avec synchronisation hors ligne, utilisée par l'[application Android FamStock](https://github.com/agautheron/nextcloud-famstock-android) (disponible sur F-Droid)]]></description>
+	<version>1.1.0</version>
 	<licence>agpl</licence>
 	<author>Arthur Gautheron</author>
 	<namespace>FamStock</namespace>
 	<category>organization</category>
+	<category>tools</category>
+	<website>https://github.com/agautheron/nextcloud-famstock</website>
 	<bugs>https://github.com/agautheron/nextcloud-famstock/issues</bugs>
+	<repository type="git">https://github.com/agautheron/nextcloud-famstock.git</repository>
+	<screenshot>https://raw.githubusercontent.com/agautheron/nextcloud-famstock/main/docs/screenshot.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/agautheron/nextcloud-famstock/main/docs/screenshot-mobile.png</screenshot>
 	<dependencies>
 		<php min-version="8.1"/>
 		<nextcloud min-version="28" max-version="35"/>
 	</dependencies>
+	<repair-steps>
+		<post-migration>
+			<step>OCA\FamStock\Migration\SeedCategories</step>
+		</post-migration>
+		<install>
+			<step>OCA\FamStock\Migration\SeedCategories</step>
+		</install>
+	</repair-steps>
+	<settings>
+		<admin>OCA\FamStock\Settings\Admin</admin>
+		<admin-section>OCA\FamStock\Settings\AdminSection</admin-section>
+	</settings>
 	<navigations>
 		<navigation>
 			<name>FamStock</name>

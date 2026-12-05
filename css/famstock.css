@@ -426,3 +426,69 @@
 		bottom: -14px;
 	}
 }
+
+.famstock-tab-admin {
+	text-decoration: none;
+	padding: 0 12px !important;
+}
+
+/* QR labels: only the label sheet is printed */
+.famstock-labels {
+	display: none;
+}
+
+@media print {
+	body.famstock-printing > *:not(#famstock-labels) {
+		display: none !important;
+	}
+
+	body.famstock-printing {
+		background: #fff !important;
+	}
+
+	body.famstock-printing .famstock-labels {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4mm;
+		padding: 0;
+		color: #000;
+	}
+
+	.famstock-label {
+		display: flex;
+		gap: 3mm;
+		align-items: center;
+		border: 1px dashed #999;
+		border-radius: 2mm;
+		padding: 3mm;
+		break-inside: avoid;
+		font-family: sans-serif;
+	}
+
+	.famstock-label svg {
+		width: 22mm;
+		height: 22mm;
+		flex: 0 0 22mm;
+	}
+
+	.famstock-label-text {
+		display: flex;
+		flex-direction: column;
+		font-size: 9pt;
+		line-height: 1.25;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.famstock-label-text strong {
+		font-size: 10pt;
+	}
+
+	.famstock-label-text small {
+		color: #555;
+	}
+
+	@page {
+		margin: 10mm;
+	}
+}

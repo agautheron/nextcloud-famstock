@@ -1,35 +1,40 @@
 /**
- * FamStock - inventaire familial (chaussures, vélos, skis, chaussures de ski).
- * Vanilla JS, no build step.
+ * FamStock - family inventory (shoes, bikes, skis, ski boots and more).
+ * Vanilla JS, no build step. Strings go through Nextcloud's t() so they are
+ * translated with the files in l10n/.
  */
 (function () {
 	'use strict'
 
-	const CATEGORIES = [
-		{ id: 'shoes', label: 'Chaussures', icon: '👟', sizeLabel: 'Pointure (EU)', sizeHint: 'ex. 38' },
-		{ id: 'bike', label: 'Vélos', icon: '🚲', sizeLabel: 'Taille (cadre / roues)', sizeHint: 'ex. M, 24", 52 cm' },
-		{ id: 'ski', label: 'Skis', icon: '🎿', sizeLabel: 'Longueur (cm)', sizeHint: 'ex. 150' },
-		{ id: 'ski_boots', label: 'Chaussures de ski', icon: '🥾', sizeLabel: 'Mondopoint / pointure', sizeHint: 'ex. 24.5' },
-	]
-	const STATES = [
-		{ id: 'new', label: 'Neuf' },
-		{ id: 'good', label: 'Bon état' },
-		{ id: 'used', label: 'Usé' },
-		{ id: 'worn', label: 'Très usé' },
-		{ id: 'to_give', label: 'À donner / vendre' },
-	]
-	const catById = Object.fromEntries(CATEGORIES.map(c => [c.id, c]))
-	const stateById = Object.fromEntries(STATES.map(s => [s.id, s]))
+	const APP = 'famstock'
+	// Text is always inserted with textContent, so Nextcloud's HTML escaping is not needed.
+	const t = (text, vars) => (window.t
+		? window.t(APP, text, vars, undefined, { escape: false })
+		: text.replace(/{(\w+)}/g, (m, k) => (vars && k in vars ? vars[k] : m)))
+
+	let STATES = []
+	let stateById = {}
+	function initStates() {
+		STATES = [
+			{ id: 'new', label: t('New') },
+			{ id: 'good', label: t('Good') },
+			{ id: 'used', label: t('Used') },
+			{ id: 'worn', label: t('Worn out') },
+			{ id: 'to_give', label: t('To give away / sell') },
+		]
+		stateById = Object.fromEntries(STATES.map(s => [s.id, s]))
+	}
 
 	const state = {
 		items: [],
+		categories: [],
 		category: '',
 		search: '',
 		owner: '',
 		itemState: '',
 	}
 
-	let root, apiBase
+	let root, apiBase, categoriesUrl, itemUrlTemplate, adminUrl
 
 	// ---------- helpers ----------
 
@@ -54,7 +59,7 @@
 		return (window.OC && window.OC.requestToken) || document.head.dataset.requesttoken || ''
 	}
 
-	async function api(path, options = {}) {
+	async function request(url, options = {}) {
 		const headers = Object.assign({ requesttoken: requestToken(), Accept: 'application/json' }, options.headers || {})
 		const init = Object.assign({}, options, { headers, credentials: 'same-origin' })
 		if (options.json !== undefined) {
@@ -62,34 +67,42 @@
 			headers['Content-Type'] = 'application/json'
 			delete init.json
 		}
-		const res = await fetch(apiBase + path, init)
+		const res = await fetch(url, init)
 		let data = null
 		try { data = await res.json() } catch (e) { /* empty body */ }
 		if (!res.ok) {
-			const err = new Error((data && data.message) || ('Erreur ' + res.status))
+			const err = new Error((data && data.message) || t('Error {code}', { code: res.status }))
+			err.status = res.status
 			err.errors = (data && data.errors) || {}
+			err.current = data && data.current
 			throw err
 		}
 		return data
 	}
 
+	const api = (path, options) => request(apiBase + path, options)
+
 	function photoUrl(item, size) {
-		return apiBase + '/' + item.id + '/photo?size=' + size + '&v=' + item.updatedAt
+		return apiBase + '/' + item.id + '/photo?size=' + size + '&v=' + item.revision
+	}
+
+	function itemUrl(item) {
+		return itemUrlTemplate.replace('{id}', item.id)
 	}
 
 	function toast(message, isError) {
-		const t = el('div', { class: 'famstock-toast' + (isError ? ' error' : '') }, message)
-		document.body.append(t)
-		setTimeout(() => t.classList.add('visible'), 10)
-		setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 300) }, 3500)
-	}
-
-	function formatPrice(p) {
-		return p === null || p === undefined ? '' : p.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
+		const node = el('div', { class: 'famstock-toast' + (isError ? ' error' : ''), role: 'status' }, message)
+		document.body.append(node)
+		setTimeout(() => node.classList.add('visible'), 10)
+		setTimeout(() => { node.classList.remove('visible'); setTimeout(() => node.remove(), 300) }, 4000)
 	}
 
 	function uniqueValues(field) {
-		return [...new Set(state.items.map(i => i[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
+		return [...new Set(state.items.map(i => i[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+	}
+
+	function categoryOf(item) {
+		return state.categories.find(c => c.key === item.category) || { key: item.category, name: item.category, icon: '📦', sizeLabel: t('Size'), sizeHint: '' }
 	}
 
 	/** Downscale a picture in the browser before upload (phones produce 5-10 MB photos). */
@@ -112,10 +125,24 @@
 		}
 	}
 
+	function qrSvg(text) {
+		const factory = window.famstockQrcode || window.qrcode
+		if (!factory) return null
+		const qr = factory(0, 'M')
+		qr.addData(text)
+		qr.make()
+		const holder = document.createElement('div')
+		holder.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
+		return holder.firstElementChild
+	}
+
 	// ---------- data ----------
 
 	async function load() {
-		state.items = await api('')
+		const [categories, items] = await Promise.all([request(categoriesUrl), api('')])
+		state.categories = categories
+		state.items = items
+		if (state.category && !state.categories.some(c => c.key === state.category)) state.category = ''
 		render()
 	}
 
@@ -133,41 +160,50 @@
 		})
 	}
 
+	function replaceItem(saved) {
+		const idx = state.items.findIndex(i => i.id === saved.id)
+		if (idx >= 0) state.items[idx] = saved
+		else state.items.push(saved)
+	}
+
 	// ---------- rendering ----------
 
 	function render() {
 		const items = filteredItems()
-		const countFor = id => state.items.filter(i => !id || i.category === id).length
+		const countFor = key => state.items.filter(i => !key || i.category === key).length
 
-		const tabs = el('nav', { class: 'famstock-tabs', 'aria-label': 'Catégories' },
-			[{ id: '', label: 'Tout', icon: '📦' }, ...CATEGORIES].map(c =>
+		const tabs = el('nav', { class: 'famstock-tabs', 'aria-label': t('Categories') },
+			[{ key: '', name: t('All'), icon: '📦' }, ...state.categories].map(c =>
 				el('button', {
-					class: 'famstock-tab' + (state.category === c.id ? ' active' : ''),
+					class: 'famstock-tab' + (state.category === c.key ? ' active' : ''),
 					type: 'button',
-					onclick: () => { state.category = c.id; render() },
-				}, el('span', { class: 'icon', 'aria-hidden': 'true' }, c.icon), ' ', c.label,
-				el('span', { class: 'count' }, countFor(c.id))),
+					'aria-pressed': state.category === c.key ? 'true' : 'false',
+					onclick: () => { state.category = c.key; render() },
+				}, c.icon ? el('span', { class: 'icon', 'aria-hidden': 'true' }, c.icon) : null, ' ', c.name,
+				el('span', { class: 'count' }, countFor(c.key))),
 			),
+			adminUrl ? el('a', { class: 'famstock-tab famstock-tab-admin button', href: adminUrl, title: t('Manage categories') }, '⚙️') : null,
 		)
 
 		const searchInput = el('input', {
-			type: 'search', placeholder: 'Rechercher…', value: state.search, 'aria-label': 'Rechercher',
+			type: 'search', placeholder: t('Search…'), value: state.search, 'aria-label': t('Search'),
 			oninput: e => { state.search = e.target.value; renderGrid() },
 		})
-		const ownerSelect = el('select', { 'aria-label': 'Propriétaire', onchange: e => { state.owner = e.target.value; renderGrid() } },
-			el('option', { value: '' }, 'Tout le monde'),
+		const ownerSelect = el('select', { 'aria-label': t('Owner'), onchange: e => { state.owner = e.target.value; renderGrid() } },
+			el('option', { value: '' }, t('Everyone')),
 			uniqueValues('owner').map(o => el('option', { value: o, selected: state.owner === o }, o)),
 		)
-		const stateSelect = el('select', { 'aria-label': 'État', onchange: e => { state.itemState = e.target.value; renderGrid() } },
-			el('option', { value: '' }, 'Tous les états'),
+		const stateSelect = el('select', { 'aria-label': t('Condition'), onchange: e => { state.itemState = e.target.value; renderGrid() } },
+			el('option', { value: '' }, t('Any condition')),
 			STATES.map(s => el('option', { value: s.id, selected: state.itemState === s.id }, s.label)),
 		)
 
 		const header = el('header', { class: 'famstock-header' },
-			el('h2', {}, 'Inventaire familial'),
+			el('h2', {}, t('Family inventory')),
 			el('div', { class: 'famstock-actions' },
-				el('a', { class: 'button', href: apiBase + '/export.csv', download: true }, 'Exporter CSV'),
-				el('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, '+ Ajouter'),
+				el('button', { type: 'button', onclick: () => printLabels(filteredItems()), title: t('Print QR labels for the items shown') }, t('QR labels')),
+				el('a', { class: 'button', href: apiBase + '/export.csv', download: true }, t('Export CSV')),
+				el('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, t('+ Add')),
 			),
 		)
 
@@ -186,8 +222,8 @@
 		if (!grid) return
 		if (items.length === 0) {
 			grid.replaceChildren(el('div', { class: 'famstock-empty' },
-				el('p', {}, state.items.length ? 'Aucun article ne correspond aux filtres.' : 'L\'inventaire est vide.'),
-				el('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, '+ Ajouter un article'),
+				el('p', {}, state.items.length ? t('No item matches the filters.') : t('The inventory is empty.')),
+				el('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, t('+ Add an item')),
 			))
 			return
 		}
@@ -195,13 +231,13 @@
 	}
 
 	function card(item) {
-		const cat = catById[item.category] || { icon: '📦', label: item.category }
+		const cat = categoryOf(item)
 		const st = stateById[item.state]
 		const picture = item.hasPhoto
 			? el('img', { src: photoUrl(item, 'thumb'), alt: item.name, loading: 'lazy' })
-			: el('span', { class: 'placeholder', 'aria-hidden': 'true' }, cat.icon)
+			: el('span', { class: 'placeholder', 'aria-hidden': 'true' }, cat.icon || '📦')
 
-		return el('button', { class: 'famstock-card', type: 'button', onclick: () => openEditor(item), title: 'Modifier' },
+		return el('button', { class: 'famstock-card', type: 'button', onclick: () => openEditor(item), title: t('Edit') },
 			el('div', { class: 'photo' }, picture,
 				item.quantity !== 1 ? el('span', { class: 'qty' + (item.quantity === 0 ? ' zero' : '') }, '×' + item.quantity) : null),
 			el('div', { class: 'body' },
@@ -217,12 +253,46 @@
 		)
 	}
 
+	// ---------- QR labels ----------
+
+	function printLabels(items) {
+		if (!items.length) {
+			toast(t('No item to print.'), true)
+			return
+		}
+		const sheet = el('div', { class: 'famstock-labels', id: 'famstock-labels' },
+			items.map(item => {
+				const cat = categoryOf(item)
+				return el('div', { class: 'famstock-label' },
+					qrSvg(itemUrl(item)),
+					el('div', { class: 'famstock-label-text' },
+						el('strong', {}, item.name),
+						el('span', {}, [cat.name, item.size].filter(Boolean).join(' · ')),
+						item.owner ? el('span', {}, item.owner) : null,
+						el('small', {}, '#' + item.id),
+					),
+				)
+			}),
+		)
+		document.getElementById('famstock-labels')?.remove()
+		document.body.append(sheet)
+		document.body.classList.add('famstock-printing')
+		const cleanup = () => {
+			document.body.classList.remove('famstock-printing')
+			sheet.remove()
+			window.removeEventListener('afterprint', cleanup)
+		}
+		window.addEventListener('afterprint', cleanup)
+		setTimeout(() => window.print(), 50)
+	}
+
 	// ---------- editor ----------
 
 	function openEditor(item) {
 		const isNew = !item
+		const defaultCategory = state.category || (state.categories[0] && state.categories[0].key) || ''
 		const data = item ? Object.assign({}, item) : {
-			category: state.category || 'shoes', name: '', brand: '', owner: state.owner || '', size: '',
+			category: defaultCategory, name: '', brand: '', owner: state.owner || '', size: '',
 			quantity: 1, location: '', state: 'good', purchaseDate: '', price: null, notes: '', hasPhoto: false,
 		}
 		let pendingPhoto = null // Blob to upload
@@ -234,14 +304,17 @@
 
 		const datalist = (id, values) => el('datalist', { id }, values.map(v => el('option', { value: v })))
 
+		const categoryChoices = [...state.categories]
+		if (item && !categoryChoices.some(c => c.key === item.category)) categoryChoices.push(categoryOf(item))
+
 		const sizeLabel = el('span', {})
 		const categorySelect = el('select', { name: 'category' },
-			CATEGORIES.map(c => el('option', { value: c.id, selected: data.category === c.id }, c.icon + ' ' + c.label)))
+			categoryChoices.map(c => el('option', { value: c.key, selected: data.category === c.key }, [c.icon, c.name].filter(Boolean).join(' '))))
 		const sizeInput = el('input', { name: 'size', value: data.size || '', maxlength: 50 })
 		const updateSizeLabel = () => {
-			const c = catById[categorySelect.value]
-			sizeLabel.textContent = c.sizeLabel
-			sizeInput.placeholder = c.sizeHint
+			const c = categoryOf({ category: categorySelect.value })
+			sizeLabel.textContent = c.sizeLabel || t('Size')
+			sizeInput.placeholder = c.sizeHint || ''
 		}
 		categorySelect.addEventListener('change', updateSizeLabel)
 
@@ -249,10 +322,14 @@
 		const step = d => () => { qtyInput.value = Math.max(0, (parseInt(qtyInput.value, 10) || 0) + d) }
 
 		const preview = el('div', { class: 'famstock-preview' })
+		const removeBtn = el('button', {
+			type: 'button', class: 'secondary',
+			onclick: () => { pendingPhoto = null; removePhoto = true; fileInput.value = ''; showPreview(null) },
+		}, t('Remove picture'))
 		const showPreview = src => {
 			preview.replaceChildren(src
-				? el('img', { src, alt: 'Photo' })
-				: el('span', { class: 'placeholder' }, (catById[categorySelect.value] || {}).icon || '📦'))
+				? el('img', { src, alt: t('Picture') })
+				: el('span', { class: 'placeholder' }, categoryOf({ category: categorySelect.value }).icon || '📦'))
 			removeBtn.hidden = !src
 		}
 		const fileInput = el('input', {
@@ -265,54 +342,56 @@
 				showPreview(URL.createObjectURL(pendingPhoto))
 			},
 		})
-		const removeBtn = el('button', {
-			type: 'button', class: 'secondary',
-			onclick: () => { pendingPhoto = null; removePhoto = true; fileInput.value = ''; showPreview(null) },
-		}, 'Retirer la photo')
 
 		const form = el('form', { class: 'famstock-form', novalidate: true },
 			el('div', { class: 'famstock-photo-block' },
 				preview,
 				el('div', { class: 'photo-buttons' },
-					el('button', { type: 'button', onclick: () => fileInput.click() }, '📷 Photo'),
-					removeBtn, fileInput),
+					el('button', { type: 'button', onclick: () => fileInput.click() }, '📷 ' + t('Picture')),
+					removeBtn, fileInput,
+					!isNew ? el('button', { type: 'button', onclick: () => printLabels([item]) }, t('QR label')) : null),
 			),
 			el('div', { class: 'famstock-fields' },
-				field('Catégorie', categorySelect),
-				field('Nom / modèle *', el('input', { name: 'name', value: data.name, required: true, maxlength: 200, placeholder: 'ex. Baskets running' })),
-				field('Marque', el('input', { name: 'brand', value: data.brand || '', maxlength: 100, list: 'famstock-brands' })),
-				field('Propriétaire', el('input', { name: 'owner', value: data.owner || '', maxlength: 100, list: 'famstock-owners', placeholder: 'ex. Léa' })),
+				field(t('Category'), categorySelect),
+				field(t('Name / model *'), el('input', { name: 'name', value: data.name, required: true, maxlength: 200, placeholder: t('e.g. Running shoes') })),
+				field(t('Brand'), el('input', { name: 'brand', value: data.brand || '', maxlength: 100, list: 'famstock-brands' })),
+				field(t('Owner'), el('input', { name: 'owner', value: data.owner || '', maxlength: 100, list: 'famstock-owners', placeholder: t('e.g. Emma') })),
 				el('label', { class: 'famstock-field' }, sizeLabel, sizeInput, el('small', { class: 'error', dataset: { for: 'size' } })),
-				el('label', { class: 'famstock-field' }, el('span', {}, 'Quantité'),
+				el('label', { class: 'famstock-field' }, el('span', {}, t('Quantity')),
 					el('div', { class: 'famstock-qty' },
-						el('button', { type: 'button', onclick: step(-1), 'aria-label': 'Moins' }, '−'),
+						el('button', { type: 'button', onclick: step(-1), 'aria-label': t('Less') }, '−'),
 						qtyInput,
-						el('button', { type: 'button', onclick: step(1), 'aria-label': 'Plus' }, '+')),
+						el('button', { type: 'button', onclick: step(1), 'aria-label': t('More') }, '+')),
 					el('small', { class: 'error', dataset: { for: 'quantity' } })),
-				field('Emplacement', el('input', { name: 'location', value: data.location || '', maxlength: 100, list: 'famstock-locations', placeholder: 'ex. Garage, cave…' })),
-				field('État', el('select', { name: 'state' }, STATES.map(s => el('option', { value: s.id, selected: data.state === s.id }, s.label)))),
-				field('Date d\'achat', el('input', { name: 'purchaseDate', type: 'date', value: data.purchaseDate || '' })),
-				field('Prix (€)', el('input', { name: 'price', type: 'number', min: 0, step: '0.01', inputmode: 'decimal', value: data.price ?? '' })),
-				field('Notes', el('textarea', { name: 'notes', rows: 3, maxlength: 5000 }, data.notes || ''), 'wide'),
+				field(t('Location'), el('input', { name: 'location', value: data.location || '', maxlength: 100, list: 'famstock-locations', placeholder: t('e.g. Garage, cellar…') })),
+				field(t('Condition'), el('select', { name: 'state' }, STATES.map(s => el('option', { value: s.id, selected: data.state === s.id }, s.label)))),
+				field(t('Purchase date'), el('input', { name: 'purchaseDate', type: 'date', value: data.purchaseDate || '' })),
+				field(t('Price'), el('input', { name: 'price', type: 'number', min: 0, step: '0.01', inputmode: 'decimal', value: data.price ?? '' })),
+				field(t('Notes'), el('textarea', { name: 'notes', rows: 3, maxlength: 5000 }, data.notes || ''), 'wide'),
 			),
 			datalist('famstock-owners', uniqueValues('owner')),
 			datalist('famstock-brands', uniqueValues('brand')),
 			datalist('famstock-locations', uniqueValues('location')),
 		)
 
-		const saveBtn = el('button', { type: 'button', class: 'primary' }, 'Enregistrer')
-		const dialog = el('dialog', { class: 'famstock-dialog' },
-			el('h3', {}, isNew ? 'Nouvel article' : 'Modifier l\'article'),
+		const saveBtn = el('button', { type: 'button', class: 'primary' }, t('Save'))
+		const dialog = el('dialog', { class: 'famstock-dialog', 'aria-label': isNew ? t('New item') : t('Edit item') },
+			el('h3', {}, isNew ? t('New item') : t('Edit item')),
 			form,
 			el('footer', {},
-				!isNew ? el('button', { type: 'button', class: 'danger', onclick: () => remove() }, 'Supprimer') : null,
+				!isNew ? el('button', { type: 'button', class: 'danger', onclick: () => remove() }, t('Delete')) : null,
 				el('span', { class: 'spacer' }),
-				el('button', { type: 'button', onclick: () => dialog.close() }, 'Annuler'),
+				el('button', { type: 'button', onclick: () => dialog.close() }, t('Cancel')),
 				saveBtn),
 		)
 		saveBtn.addEventListener('click', e => { e.preventDefault(); save() })
 		form.addEventListener('submit', e => { e.preventDefault(); save() })
-		dialog.addEventListener('close', () => dialog.remove())
+		dialog.addEventListener('close', () => {
+			dialog.remove()
+			if (window.location.pathname.match(/\/item\/\d+$/)) {
+				window.history.replaceState(null, '', window.location.pathname.replace(/\/item\/\d+$/, '/'))
+			}
+		})
 
 		updateSizeLabel()
 		showPreview(data.hasPhoto ? photoUrl(data, 'full') : null)
@@ -323,6 +402,14 @@
 			form.querySelectorAll('small.error').forEach(s => { s.textContent = errors[s.dataset.for] || '' })
 		}
 
+		function conflict(err) {
+			if (err.current) replaceItem(err.current)
+			render()
+			dialog.close()
+			toast(t('Someone else changed this item meanwhile. Your changes were not saved: here is the current version.'), true)
+			if (err.current) openEditor(err.current)
+		}
+
 		async function save() {
 			const fd = new FormData(form)
 			const payload = {}
@@ -331,9 +418,10 @@
 			}
 			payload.quantity = payload.quantity === '' ? 0 : Number(payload.quantity)
 			if (!payload.name.trim()) {
-				showErrors({ name: 'Le nom est obligatoire.' })
+				showErrors({ name: t('The name is required.') })
 				return
 			}
+			if (!isNew) payload.baseRevision = item.revision
 			saveBtn.disabled = true
 			try {
 				let saved = isNew
@@ -345,18 +433,17 @@
 					try {
 						saved = await api('/' + saved.id + '/photo', { method: 'POST', body })
 					} catch (e) {
-						toast('Article enregistré mais la photo a échoué : ' + e.message, true)
+						toast(t('Item saved but the picture failed: {error}', { error: e.message }), true)
 					}
 				} else if (removePhoto && saved.hasPhoto) {
 					saved = await api('/' + saved.id + '/photo', { method: 'DELETE' })
 				}
-				const idx = state.items.findIndex(i => i.id === saved.id)
-				if (idx >= 0) state.items[idx] = saved
-				else state.items.push(saved)
+				replaceItem(saved)
 				dialog.close()
 				render()
-				toast(isNew ? 'Article ajouté' : 'Article enregistré')
+				toast(isNew ? t('Item added') : t('Item saved'))
 			} catch (e) {
+				if (e.status === 409) return conflict(e)
 				showErrors(e.errors || {})
 				toast(e.message, true)
 			} finally {
@@ -365,14 +452,15 @@
 		}
 
 		async function remove() {
-			if (!window.confirm('Supprimer « ' + item.name + ' » ?')) return
+			if (!window.confirm(t('Delete "{name}"?', { name: item.name }))) return
 			try {
-				await api('/' + item.id, { method: 'DELETE' })
+				await api('/' + item.id + '?baseRevision=' + item.revision, { method: 'DELETE' })
 				state.items = state.items.filter(i => i.id !== item.id)
 				dialog.close()
 				render()
-				toast('Article supprimé')
+				toast(t('Item deleted'))
 			} catch (e) {
+				if (e.status === 409) return conflict(e)
 				toast(e.message, true)
 			}
 		}
@@ -383,9 +471,20 @@
 	function boot() {
 		root = document.getElementById('famstock')
 		if (!root) return
+		initStates()
 		apiBase = root.dataset.apiBase.replace(/\/$/, '')
-		load().catch(e => {
-			root.replaceChildren(el('p', { class: 'famstock-empty' }, 'Impossible de charger l\'inventaire : ' + e.message))
+		categoriesUrl = root.dataset.categoriesUrl
+		itemUrlTemplate = root.dataset.itemUrlTemplate
+		adminUrl = root.dataset.adminUrl || ''
+		const openId = parseInt(root.dataset.openItem || '', 10)
+		load().then(() => {
+			if (openId) {
+				const item = state.items.find(i => i.id === openId)
+				if (item) openEditor(item)
+				else toast(t('This item no longer exists.'), true)
+			}
+		}).catch(e => {
+			root.replaceChildren(el('p', { class: 'famstock-empty' }, t('Could not load the inventory: {error}', { error: e.message })))
 		})
 	}
 

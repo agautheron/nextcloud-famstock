@@ -8,6 +8,7 @@ use OCP\Files\IAppData;
 use OCP\Files\NotFoundException as FileNotFoundException;
 use OCP\Files\SimpleFS\ISimpleFile;
 use OCP\Files\SimpleFS\ISimpleFolder;
+use OCP\IL10N;
 
 /**
  * Stores one photo per item in the app data folder (shared by every user),
@@ -21,16 +22,21 @@ class PhotoService {
 
 	public function __construct(
 		private IAppData $appData,
+		private IL10N $l,
 	) {
 	}
 
 	/** @throws ValidationException */
 	public function store(int $itemId, string $imageData): void {
 		if ($imageData === '' || strlen($imageData) > self::MAX_UPLOAD_BYTES) {
-			throw new ValidationException(['photo' => 'Image vide ou trop lourde (25 Mo max).']);
+			throw new ValidationException(['photo' => $this->l->t('The picture is empty or too large (25 MB max).')]);
 		}
-		$full = self::toJpeg($imageData, self::MAX_SIZE, 85);
-		$thumb = self::toJpeg($imageData, self::THUMB_SIZE, 80);
+		try {
+			$full = self::toJpeg($imageData, self::MAX_SIZE, 85);
+			$thumb = self::toJpeg($imageData, self::THUMB_SIZE, 80);
+		} catch (ValidationException) {
+			throw new ValidationException(['photo' => $this->l->t('Unsupported picture format (use JPEG, PNG or WebP).')]);
+		}
 
 		$folder = $this->folder();
 		$this->put($folder, self::name($itemId, false), $full);
@@ -64,7 +70,7 @@ class PhotoService {
 		$mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($data);
 		$src = in_array($mime, self::SUPPORTED_MIME_TYPES, true) ? @imagecreatefromstring($data) : false;
 		if ($src === false) {
-			throw new ValidationException(['photo' => 'Format d\'image non supporté (utilisez JPEG, PNG ou WebP).']);
+			throw new ValidationException(['photo' => 'Unsupported picture format.']);
 		}
 		$src = self::orient($src, $data);
 

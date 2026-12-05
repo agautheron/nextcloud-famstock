@@ -1,0 +1,85 @@
+#famstock-admin select {
+	min-width: 220px;
+}
+
+.famstock-categories-table {
+	width: 100%;
+	max-width: 1000px;
+	border-collapse: collapse;
+	margin-bottom: 16px;
+}
+
+.famstock-categories-table th {
+	text-align: left;
+	color: var(--color-text-maxcontrast);
+	font-weight: normal;
+	padding: 4px;
+}
+
+.famstock-categories-table td {
+	padding: 2px 4px;
+	vertical-align: middle;
+}
+
+.famstock-categories-table input {
+	width: 100%;
+	margin: 0;
+}
+
+.famstock-categories-table input.field-icon {
+	width: 56px;
+	text-align: center;
+	font-size: 18px;
+}
+
+.famstock-categories-table td.actions {
+	white-space: nowrap;
+}
+
+.famstock-categories-table td.actions button {
+	margin: 0 2px 0 0;
+	min-width: 36px;
+}
+
+.famstock-categories-table td.actions code {
+	margin-left: 8px;
+	color: var(--color-text-maxcontrast);
+	font-size: 12px;
+}
+
+.famstock-categories-table button.danger {
+	border-color: var(--color-error);
+}
+
+.famstock-add {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+	max-width: 1000px;
+}
+
+.famstock-add h4 {
+	width: 100%;
+	margin: 8px 0 0;
+	font-weight: bold;
+}
+
+.famstock-add input {
+	margin: 0;
+	flex: 1 1 160px;
+}
+
+.famstock-add input:first-of-type {
+	flex: 0 0 56px;
+	text-align: center;
+}
+
+.famstock-admin-status {
+	margin-left: 8px;
+	color: var(--color-success-text, var(--color-success));
+}
+
+.famstock-admin-status.error {
+	color: var(--color-error-text, var(--color-error));
+}

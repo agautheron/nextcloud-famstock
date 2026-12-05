@@ -6,11 +6,12 @@ namespace OCA\FamStock\Service;
 
 use OCA\FamStock\Db\Item;
 use OCA\FamStock\Db\ItemMapper;
+use OCA\FamStock\Db\TombstoneMapper;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IL10N;
 
 class ItemService {
-	public const CATEGORIES = ['shoes', 'bike', 'ski', 'ski_boots'];
 	public const STATES = ['new', 'good', 'used', 'worn', 'to_give'];
 
 	/** field => max length */
@@ -25,17 +26,40 @@ class ItemService {
 
 	public function __construct(
 		private ItemMapper $mapper,
+		private TombstoneMapper $tombstones,
+		private CategoryService $categories,
 		private PhotoService $photos,
 		private ITimeFactory $time,
+		private IL10N $l,
 	) {
 	}
 
 	/** @return Item[] */
 	public function findAll(?string $category = null): array {
-		if ($category !== null && $category !== '' && !in_array($category, self::CATEGORIES, true)) {
-			throw new ValidationException(['category' => 'Catégorie inconnue.']);
+		if ($category !== null && $category !== '' && !$this->categories->exists($category)) {
+			throw new ValidationException(['category' => $this->l->t('Unknown category.')]);
 		}
 		return $this->mapper->findAll($category === '' ? null : $category);
+	}
+
+	/**
+	 * Everything a client needs to catch up since its last sync.
+	 * Clients should keep `serverTime` and send it back as `since` next time;
+	 * the comparison is inclusive so nothing is lost within the same second.
+	 *
+	 * @return array{items: Item[], deleted: int[], serverTime: int, full: bool}
+	 */
+	public function changesSince(?int $since): array {
+		$now = $this->time->getTime();
+		if ($since === null || $since <= 0) {
+			return ['items' => $this->mapper->findAll(), 'deleted' => [], 'serverTime' => $now, 'full' => true];
+		}
+		return [
+			'items' => $this->mapper->findUpdatedSince($since),
+			'deleted' => $this->tombstones->findSince($since),
+			'serverTime' => $now,
+			'full' => false,
+		];
 	}
 
 	/** @throws NotFoundException */
@@ -43,7 +67,7 @@ class ItemService {
 		try {
 			return $this->mapper->find($id);
 		} catch (DoesNotExistException) {
-			throw new NotFoundException('Article introuvable.');
+			throw new NotFoundException($this->l->t('Item not found.'));
 		}
 	}
 
@@ -57,22 +81,29 @@ class ItemService {
 		$item->setCreatedAt($now);
 		$item->setUpdatedAt($now);
 		$item->setHasPhoto(false);
+		$item->setRevision(1);
 		return $this->mapper->insert($item);
 	}
 
-	/** @throws ValidationException|NotFoundException */
-	public function update(int $id, array $data): Item {
+	/**
+	 * @param int|null $baseRevision revision the client edited; a different
+	 *                               current revision means a concurrent change
+	 * @throws ValidationException|NotFoundException|ConflictException
+	 */
+	public function update(int $id, array $data, ?int $baseRevision = null): Item {
 		$item = $this->find($id);
+		$this->checkRevision($item, $baseRevision);
 		$clean = $this->validate($data, false);
 		$this->apply($item, $clean);
-		$item->setUpdatedAt($this->time->getTime());
-		return $this->mapper->update($item);
+		return $this->touch($item);
 	}
 
-	/** @throws NotFoundException */
-	public function delete(int $id): Item {
+	/** @throws NotFoundException|ConflictException */
+	public function delete(int $id, ?int $baseRevision = null): Item {
 		$item = $this->find($id);
+		$this->checkRevision($item, $baseRevision);
 		$this->photos->delete($id);
+		$this->tombstones->add($id, $this->time->getTime());
 		return $this->mapper->delete($item);
 	}
 
@@ -81,8 +112,7 @@ class ItemService {
 		$item = $this->find($id);
 		$this->photos->store($id, $imageData);
 		$item->setHasPhoto(true);
-		$item->setUpdatedAt($this->time->getTime());
-		return $this->mapper->update($item);
+		return $this->touch($item);
 	}
 
 	/** @throws NotFoundException */
@@ -90,8 +120,7 @@ class ItemService {
 		$item = $this->find($id);
 		$this->photos->delete($id);
 		$item->setHasPhoto(false);
-		$item->setUpdatedAt($this->time->getTime());
-		return $this->mapper->update($item);
+		return $this->touch($item);
 	}
 
 	/**
@@ -107,8 +136,8 @@ class ItemService {
 
 		if ($full || array_key_exists('category', $data)) {
 			$category = is_string($data['category'] ?? null) ? $data['category'] : '';
-			if (!in_array($category, self::CATEGORIES, true)) {
-				$errors['category'] = 'Catégorie inconnue.';
+			if (!$this->categories->exists($category)) {
+				$errors['category'] = $this->l->t('Unknown category.');
 			} else {
 				$clean['category'] = $category;
 			}
@@ -123,18 +152,18 @@ class ItemService {
 				$value = '';
 			}
 			if (!is_scalar($value)) {
-				$errors[$field] = 'Valeur invalide.';
+				$errors[$field] = $this->l->t('Invalid value.');
 				continue;
 			}
 			$value = trim((string)$value);
 			if (mb_strlen($value) > $max) {
-				$errors[$field] = "Maximum $max caractères.";
+				$errors[$field] = $this->l->t('At most %d characters.', [$max]);
 				continue;
 			}
 			$clean[$field] = $value;
 		}
 		if (array_key_exists('name', $clean) && $clean['name'] === '') {
-			$errors['name'] = 'Le nom est obligatoire.';
+			$errors['name'] = $this->l->t('The name is required.');
 		}
 
 		if ($full || array_key_exists('quantity', $data)) {
@@ -143,7 +172,7 @@ class ItemService {
 				$quantity = (int)$quantity;
 			}
 			if (!is_int($quantity) || $quantity < 0 || $quantity > 9999) {
-				$errors['quantity'] = 'Quantité entre 0 et 9999.';
+				$errors['quantity'] = $this->l->t('Quantity must be between 0 and 9999.');
 			} else {
 				$clean['quantity'] = $quantity;
 			}
@@ -152,7 +181,7 @@ class ItemService {
 		if ($full || array_key_exists('state', $data)) {
 			$state = $data['state'] ?? 'good';
 			if (!in_array($state, self::STATES, true)) {
-				$errors['state'] = 'État inconnu.';
+				$errors['state'] = $this->l->t('Unknown condition.');
 			} else {
 				$clean['state'] = $state;
 			}
@@ -163,7 +192,7 @@ class ItemService {
 			if ($date === null || $date === '') {
 				$clean['purchaseDate'] = null;
 			} elseif (!is_string($date) || !self::isValidDate($date)) {
-				$errors['purchaseDate'] = 'Date invalide (AAAA-MM-JJ).';
+				$errors['purchaseDate'] = $this->l->t('Invalid date (YYYY-MM-DD).');
 			} else {
 				$clean['purchaseDate'] = $date;
 			}
@@ -177,7 +206,7 @@ class ItemService {
 			if ($price === null || $price === '') {
 				$clean['price'] = null;
 			} elseif (!is_numeric($price) || (float)$price < 0 || (float)$price > 1000000) {
-				$errors['price'] = 'Prix invalide.';
+				$errors['price'] = $this->l->t('Invalid price.');
 			} else {
 				$clean['price'] = round((float)$price, 2);
 			}
@@ -187,6 +216,19 @@ class ItemService {
 			throw new ValidationException($errors);
 		}
 		return $clean;
+	}
+
+	/** @throws ConflictException */
+	private function checkRevision(Item $item, ?int $baseRevision): void {
+		if ($baseRevision !== null && $baseRevision !== $item->getRevision()) {
+			throw new ConflictException($item, $this->l->t('This item was modified by someone else in the meantime.'));
+		}
+	}
+
+	private function touch(Item $item): Item {
+		$item->setUpdatedAt($this->time->getTime());
+		$item->setRevision($item->getRevision() + 1);
+		return $this->mapper->update($item);
 	}
 
 	private static function isValidDate(string $date): bool {

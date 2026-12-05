@@ -51,6 +51,10 @@ jobs:
         run: find appinfo lib templates tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Shell syntax
         run: bash -n tests/Integration/api-smoke.sh
+      - name: Translations up to date
+        run: python3 tools/l10n.py --check
+      - name: JavaScript syntax
+        run: for f in js/*.js; do node --check "$f"; done
 
   info-xml:
     name: Validate info.xml

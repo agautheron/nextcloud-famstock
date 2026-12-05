@@ -6,6 +6,7 @@ namespace OCA\FamStock\Tests\Unit\Service;
 
 use OCA\FamStock\Service\PhotoService;
 use OCA\FamStock\Service\ValidationException;
+use OCA\FamStock\Tests\Unit\Helpers;
 use OCP\Files\IAppData;
 use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFile;
@@ -13,6 +14,8 @@ use OCP\Files\SimpleFS\ISimpleFolder;
 use PHPUnit\Framework\TestCase;
 
 class PhotoServiceTest extends TestCase {
+	use Helpers;
+
 	private static function png(int $w, int $h): string {
 		$img = imagecreatetruecolor($w, $h);
 		imagesavealpha($img, true);
@@ -61,13 +64,22 @@ class PhotoServiceTest extends TestCase {
 		$appData = $this->createMock(IAppData::class);
 		$appData->method('getFolder')->willReturn($folder);
 
-		(new PhotoService($appData))->store(12, self::png(2000, 1000));
+		(new PhotoService($appData, $this->l10n()))->store(12, self::png(2000, 1000));
 
 		$this->assertSame(['item-12.jpg' => 1600, 'item-12-thumb.jpg' => 400], $written);
 	}
 
+	public function testStoreRejectsNonImageWithTranslatedMessage(): void {
+		try {
+			(new PhotoService($this->createMock(IAppData::class), $this->l10n()))->store(1, 'not a picture');
+			$this->fail('ValidationException expected');
+		} catch (ValidationException $e) {
+			$this->assertStringContainsString('Unsupported picture format', $e->getErrors()['photo']);
+		}
+	}
+
 	public function testStoreRejectsEmptyData(): void {
 		$this->expectException(ValidationException::class);
-		(new PhotoService($this->createMock(IAppData::class)))->store(1, '');
+		(new PhotoService($this->createMock(IAppData::class), $this->l10n()))->store(1, '');
 	}
 }

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# End-to-end smoke test of the FamStock REST API against a running Nextcloud.
+# End-to-end test of FamStock against a running Nextcloud.
 # Usage: tests/Integration/api-smoke.sh http://localhost:8080 admin admin
+# The user must be an administrator (category management is tested too).
 set -euo pipefail
 
 BASE="${1:-http://localhost:8080}"
 USER="${2:-admin}"
 PASS="${3:-admin}"
-API="$BASE/index.php/apps/famstock/api/items"
+APP="$BASE/index.php/apps/famstock"
+API="$APP/api/items"
+OCS="$BASE/ocs/v2.php/apps/famstock/api/v1"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -17,73 +20,163 @@ TOKEN="$(curl -sS -u "$USER:$PASS" -c "$TMP/jar" -b "$TMP/jar" "$BASE/index.php/
 	| php -r 'echo json_decode(file_get_contents("php://stdin"), true)["token"] ?? "";')"
 [ -n "$TOKEN" ] || fail "could not get a CSRF token (is Nextcloud running at $BASE?)"
 
-# call METHOD URL [curl args...] -> prints body, checks nothing; status in $TMP/status
+# web API call: call METHOD URL [curl args...] -> body in $TMP/body, status in $TMP/status
 call() {
 	local method="$1" url="$2"; shift 2
-	curl -sS -u "$USER:$PASS" -b "$TMP/jar" -c "$TMP/jar" -H "requesttoken: $TOKEN" -X "$method" -o "$TMP/body" -w '%{http_code}' "$@" "$url" > "$TMP/status"
-	cat "$TMP/body"
+	curl -sS -u "$USER:$PASS" -b "$TMP/jar" -c "$TMP/jar" -H "requesttoken: $TOKEN" \
+		-X "$method" -o "$TMP/body" -w '%{http_code}' "$@" "$url" > "$TMP/status"
 }
-expect() { local got; got="$(cat "$TMP/status")"; [ "$got" = "$1" ] || fail "$2: expected HTTP $1, got $got: $(cat "$TMP/body")"; echo "ok - $2"; }
-json() { php -r '$d=json_decode(file_get_contents("php://stdin"), true); $k=explode(".", $argv[1]); foreach ($k as $p) { $d=$d[$p] ?? null; } echo is_bool($d) ? ($d ? "true" : "false") : $d;' "$1" < "$TMP/body"; }
+# OCS call as a mobile client does it: basic auth, no cookie, OCS-APIRequest header
+ocs() {
+	local method="$1" url="$2"; shift 2
+	local sep='?'; [[ "$url" == *\?* ]] && sep='&'
+	curl -sS -u "$USER:$PASS" -H 'OCS-APIRequest: true' -H 'Accept: application/json' \
+		-X "$method" -o "$TMP/body" -w '%{http_code}' "$@" "$url${sep}format=json" > "$TMP/status"
+}
+expect() { local got; got="$(cat "$TMP/status")"; [ "$got" = "$1" ] || fail "$2: expected HTTP $1, got $got: $(head -c 400 "$TMP/body")"; echo "ok - $2"; }
+# json PATH -> value at a dotted path of the last body (numbers index lists)
+json() { php -r '$d=json_decode(file_get_contents("php://stdin"), true); foreach (explode(".", $argv[1]) as $p) { $d=is_array($d) ? ($d[$p] ?? null) : null; } echo is_bool($d) ? ($d ? "true" : "false") : (is_array($d) ? json_encode($d) : $d);' "$1" < "$TMP/body"; }
+check() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
 
-# page renders
-call GET "$BASE/index.php/apps/famstock/" > /dev/null; expect 200 "main page"
+# ---------------------------------------------------------------- web page
+call GET "$APP/"; expect 200 "main page"
 grep -q 'id="famstock"' "$TMP/body" || fail "main page has no app container"
+call GET "$APP/item/123"; expect 200 "item page (QR target)"
+grep -q 'data-open-item="123"' "$TMP/body" || fail "item page opens the item"
 
-# create
+# ---------------------------------------------------------------- categories
+call GET "$APP/api/categories"; expect 200 "list categories"
+grep -q '"key":"ski_boots"' "$TMP/body" || fail "default categories exist"
+
+call POST "$APP/admin/categories" -H 'Content-Type: application/json' \
+	--data '{"name":"Rollers & skates","icon":"🛼","sizeLabel":"EU size"}'
+expect 201 "admin creates a category"
+CAT_ID="$(json id)"; CAT_KEY="$(json key)"
+check "$CAT_KEY" "rollers_skates" "slug of the new category"
+
+call POST "$APP/admin/categories" -H 'Content-Type: application/json' --data '{"name":""}'
+expect 400 "category without name rejected"
+
+call PUT "$APP/admin/categories/$CAT_ID" -H 'Content-Type: application/json' --data '{"name":"Rollers"}'
+expect 200 "admin renames the category"
+check "$(json key)" "rollers_skates" "slug kept after rename"
+
+call GET "$APP/admin/categories"; expect 200 "admin lists categories"
+IDS="$(php -r '$c=json_decode(file_get_contents("php://stdin"), true); echo json_encode(array_reverse(array_column($c, "id")));' < "$TMP/body")"
+ORIGINAL_ORDER="$(php -r '$c=json_decode(file_get_contents("php://stdin"), true); echo json_encode(array_column($c, "id"));' < "$TMP/body")"
+call PUT "$APP/admin/categories/order" -H 'Content-Type: application/json' --data "{\"ids\":$IDS}"
+expect 200 "admin reorders categories"
+check "$(json 0.key)" "rollers_skates" "new order applied"
+
+call PUT "$APP/admin/allowed-group" -H 'Content-Type: application/json' --data '{"group":"no-such-group"}'
+expect 400 "unknown allowed group rejected"
+
+# ---------------------------------------------------------------- items (web API)
 call POST "$API" -H 'Content-Type: application/json' \
-	--data '{"category":"ski_boots","name":"Chaussures de ski Léa","brand":"Rossignol","owner":"Léa","size":"24.5","quantity":"2","location":"Cave","state":"used","purchaseDate":"2025-11-02","price":"129,90","notes":"Taille petit"}' > /dev/null
+	--data '{"category":"ski_boots","name":"Chaussures de ski Léa","brand":"Rossignol","owner":"Léa","size":"24.5","quantity":"2","location":"Cave","state":"used","purchaseDate":"2025-11-02","price":"129,90","notes":"Taille petit"}'
 expect 201 "create item"
 ID="$(json id)"
-[ "$(json price)" = "129.9" ] || fail "price normalised"
-[ "$(json quantity)" = "2" ] || fail "quantity cast"
+check "$(json price)" "129.9" "price normalised"
+check "$(json quantity)" "2" "quantity cast"
+check "$(json revision)" "1" "first revision"
 
-# validation
-call POST "$API" -H 'Content-Type: application/json' --data '{"category":"boat","name":""}' > /dev/null
+call POST "$API" -H 'Content-Type: application/json' --data '{"category":"boat","name":""}'
 expect 400 "invalid item rejected"
 [ -n "$(json errors.category)" ] || fail "category error reported"
 [ -n "$(json errors.name)" ] || fail "name error reported"
 
-# update (partial)
-call PUT "$API/$ID" -H 'Content-Type: application/json' --data '{"quantity":3,"state":"good"}' > /dev/null
+call PUT "$API/$ID" -H 'Content-Type: application/json' --data '{"quantity":3,"state":"good","baseRevision":1}'
 expect 200 "update item"
-[ "$(json quantity)" = "3" ] || fail "quantity updated"
-[ "$(json brand)" = "Rossignol" ] || fail "partial update keeps other fields"
+check "$(json quantity)" "3" "quantity updated"
+check "$(json brand)" "Rossignol" "partial update keeps other fields"
+check "$(json revision)" "2" "revision bumped"
 
-# list + filter
-call GET "$API?category=ski_boots" > /dev/null; expect 200 "list by category"
-grep -q "\"id\":$ID" "$TMP/body" || fail "item listed"
-call GET "$API?category=bike" > /dev/null; expect 200 "list other category"
-grep -q "\"id\":$ID" "$TMP/body" && fail "item must not be listed under bike"
+call PUT "$API/$ID" -H 'Content-Type: application/json' --data '{"quantity":9,"baseRevision":1}'
+expect 409 "stale update is a conflict"
+check "$(json current.quantity)" "3" "conflict returns the current version"
+
+call GET "$API?category=ski_boots"; expect 200 "list by category"
+grep -q "\"id\":$ID," "$TMP/body" || fail "item listed"
+call GET "$API?category=bike"; expect 200 "list other category"
+grep -q "\"id\":$ID," "$TMP/body" && fail "item must not be listed under bike"
 
 # photo upload (generated PNG with transparency)
 php -r '$i=imagecreatetruecolor(2400,1200); imagesavealpha($i,true); imagefill($i,0,0,imagecolorallocatealpha($i,0,0,0,127)); imagefilledrectangle($i,100,100,800,800,imagecolorallocate($i,200,30,30)); imagepng($i,$argv[1]);' "$TMP/photo.png"
-call POST "$API/$ID/photo" -F "photo=@$TMP/photo.png;type=image/png" > /dev/null
+call POST "$API/$ID/photo" -F "photo=@$TMP/photo.png;type=image/png"
 expect 200 "upload photo"
-[ "$(json hasPhoto)" = "true" ] || fail "hasPhoto set"
+check "$(json hasPhoto)" "true" "hasPhoto set"
 
-curl -sS -u "$USER:$PASS" -b "$TMP/jar" -c "$TMP/jar" -H "requesttoken: $TOKEN" -o "$TMP/full.jpg" -w '%{http_code} %{content_type}' "$API/$ID/photo" > "$TMP/status"
+curl -sS -u "$USER:$PASS" -b "$TMP/jar" -o "$TMP/full.jpg" -w '%{http_code} %{content_type}' "$API/$ID/photo" > "$TMP/status"
 grep -q '^200 image/jpeg' "$TMP/status" || fail "download photo: $(cat "$TMP/status")"
 php -r '$s=getimagesize($argv[1]); exit($s[0]==1600 && $s[1]==800 ? 0 : 1);' "$TMP/full.jpg" || fail "photo resized to 1600px"
 echo "ok - download resized photo"
-curl -sS -u "$USER:$PASS" -b "$TMP/jar" -c "$TMP/jar" -H "requesttoken: $TOKEN" -o "$TMP/thumb.jpg" "$API/$ID/photo?size=thumb"
+curl -sS -u "$USER:$PASS" -b "$TMP/jar" -o "$TMP/thumb.jpg" "$API/$ID/photo?size=thumb"
 php -r '$s=getimagesize($argv[1]); exit($s[0]==400 ? 0 : 1);' "$TMP/thumb.jpg" || fail "thumbnail is 400px"
 echo "ok - thumbnail"
 
-# bad photo
 echo "not an image" > "$TMP/bad.jpg"
-call POST "$API/$ID/photo" -F "photo=@$TMP/bad.jpg;type=image/jpeg" > /dev/null
+call POST "$API/$ID/photo" -F "photo=@$TMP/bad.jpg;type=image/jpeg"
 expect 400 "non-image rejected"
 
-# csv export
-call GET "$API/export.csv" > /dev/null; expect 200 "csv export"
+call GET "$API/export.csv"; expect 200 "csv export"
 grep -q 'Chaussures de ski Léa' "$TMP/body" || fail "csv contains the item"
 
-# photo delete, item delete
-call DELETE "$API/$ID/photo" > /dev/null; expect 200 "delete photo"
-[ "$(json hasPhoto)" = "false" ] || fail "hasPhoto cleared"
-call GET "$API/$ID/photo" > /dev/null; expect 404 "photo gone"
-call DELETE "$API/$ID" > /dev/null; expect 200 "delete item"
-call GET "$API/$ID" > /dev/null; expect 404 "item gone"
+# ---------------------------------------------------------------- category in use
+call POST "$API" -H 'Content-Type: application/json' --data "{\"category\":\"$CAT_KEY\",\"name\":\"Rollers Tom\",\"size\":\"34\"}"
+expect 201 "item in the new category"
+ROLLER_ID="$(json id)"
+call DELETE "$APP/admin/categories/$CAT_ID"
+expect 400 "non-empty category cannot be deleted"
+call DELETE "$API/$ROLLER_ID?baseRevision=1"; expect 200 "delete item with its revision"
+call DELETE "$APP/admin/categories/$CAT_ID"; expect 200 "empty category deleted"
+call PUT "$APP/admin/categories/order" -H 'Content-Type: application/json' --data "{\"ids\":$ORIGINAL_ORDER}"
+expect 200 "original category order restored"
+
+# ---------------------------------------------------------------- OCS API (mobile)
+ocs GET "$BASE/ocs/v2.php/cloud/capabilities"; expect 200 "capabilities"
+check "$(json ocs.data.capabilities.famstock.apiVersion)" "1" "famstock capability"
+check "$(json ocs.data.capabilities.famstock.access)" "true" "capability says access granted"
+
+ocs GET "$OCS/items"; expect 200 "OCS full sync"
+check "$(json ocs.data.full)" "true" "full sync flagged"
+grep -q "\"id\":$ID," "$TMP/body" || fail "OCS lists the item"
+grep -q '"categories":\[' "$TMP/body" || fail "OCS sync includes categories"
+SINCE="$(json ocs.data.serverTime)"
+
+ocs PUT "$OCS/items/$ID" -H 'Content-Type: application/json' --data '{"location":"Garage","baseRevision":3}'
+expect 200 "OCS update with revision"
+check "$(json ocs.data.location)" "Garage" "OCS update applied"
+
+ocs PUT "$OCS/items/$ID" -H 'Content-Type: application/json' --data '{"location":"Cave","baseRevision":1}'
+expect 409 "OCS stale update is a conflict"
+check "$(json ocs.data.current.location)" "Garage" "OCS conflict returns current"
+
+ocs POST "$OCS/items" -H 'Content-Type: application/json' --data '{"category":"bike","name":"Draisienne","owner":"Tom"}'
+expect 201 "OCS create"
+BIKE_ID="$(json ocs.data.id)"
+
+ocs POST "$OCS/items/$BIKE_ID/photo" -F "photo=@$TMP/photo.png;type=image/png"
+expect 200 "OCS photo upload"
+curl -sS -u "$USER:$PASS" -H 'OCS-APIRequest: true' -o "$TMP/ocs.jpg" -w '%{http_code} %{content_type}' "$OCS/items/$BIKE_ID/photo?size=thumb" > "$TMP/status"
+grep -q '^200 image/jpeg' "$TMP/status" || fail "OCS photo download: $(cat "$TMP/status")"
+echo "ok - OCS photo download"
+
+ocs DELETE "$OCS/items/$BIKE_ID"; expect 200 "OCS delete"
+
+ocs GET "$OCS/items?since=$SINCE"; expect 200 "OCS incremental sync"
+check "$(json ocs.data.full)" "false" "incremental sync flagged"
+grep -q "\"id\":$ID," "$TMP/body" || fail "changed item in incremental sync"
+php -r '$d=json_decode(file_get_contents("php://stdin"), true); exit(in_array((int)$argv[1], $d["ocs"]["data"]["deleted"], true) ? 0 : 1);' "$BIKE_ID" < "$TMP/body" \
+	|| fail "deleted item reported in incremental sync"
+echo "ok - deletion reported to sync clients"
+
+ocs GET "$OCS/items/999999"; expect 404 "OCS unknown item"
+
+# ---------------------------------------------------------------- cleanup
+call DELETE "$API/$ID/photo"; expect 200 "delete photo"
+check "$(json hasPhoto)" "false" "hasPhoto cleared"
+call GET "$API/$ID/photo"; expect 404 "photo gone"
+call DELETE "$API/$ID"; expect 200 "delete item"
+call GET "$API/$ID"; expect 404 "item gone"
 
 echo "All API smoke tests passed."
