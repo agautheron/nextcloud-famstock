@@ -101,10 +101,13 @@ jobs:
         run: |
           composer config platform.php ${{ matrix.php }}
           composer remove --dev --no-update nextcloud/coding-standard
+          # Psalm 6 needs PHP >= 8.2: on older PHP only the unit tests run
+          if php -r 'exit(PHP_VERSION_ID < 80200 ? 0 : 1);'; then composer remove --dev --no-update psalm/phar; fi
           composer require --dev --no-interaction --no-progress -W "nextcloud/ocp:dev-${{ matrix.ocp }}"
       - name: PHPUnit
         run: composer test:unit
       - name: Psalm
+        if: matrix.php != '8.1'
         run: composer psalm
 
   integration:

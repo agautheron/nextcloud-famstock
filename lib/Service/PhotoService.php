@@ -17,6 +17,7 @@ class PhotoService {
 	public const MAX_SIZE = 1600;
 	public const THUMB_SIZE = 400;
 	public const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+	public const SUPPORTED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/avif'];
 
 	public function __construct(
 		private IAppData $appData,
@@ -59,7 +60,9 @@ class PhotoService {
 	 * @throws ValidationException
 	 */
 	public static function toJpeg(string $data, int $max, int $quality): string {
-		$src = @imagecreatefromstring($data);
+		// check the format first: imagecreatefromstring() logs a warning on unknown data
+		$mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($data);
+		$src = in_array($mime, self::SUPPORTED_MIME_TYPES, true) ? @imagecreatefromstring($data) : false;
 		if ($src === false) {
 			throw new ValidationException(['photo' => 'Format d\'image non supporté (utilisez JPEG, PNG ou WebP).']);
 		}
@@ -68,8 +71,8 @@ class PhotoService {
 		$w = imagesx($src);
 		$h = imagesy($src);
 		$ratio = min(1.0, $max / max($w, $h));
-		$nw = max(1, (int)round($w * $ratio));
-		$nh = max(1, (int)round($h * $ratio));
+		$nw = max(1, (int)round((float)$w * $ratio));
+		$nh = max(1, (int)round((float)$h * $ratio));
 
 		$dst = imagecreatetruecolor($nw, $nh);
 		imagefill($dst, 0, 0, (int)imagecolorallocate($dst, 255, 255, 255));

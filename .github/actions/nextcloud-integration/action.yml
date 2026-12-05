@@ -59,7 +59,7 @@ runs:
         set -e
         FORCE=""; [ "${{ inputs.force }}" = "true" ] && FORCE="--force"
         php occ app:enable $FORCE famstock
-        php occ app:list --enabled | grep -q famstock
+        php occ app:list --output=json | php -r 'exit(isset(json_decode(stream_get_contents(STDIN), true)["enabled"]["famstock"]) ? 0 : 1);'
         # disable / re-enable must keep working (migration idempotent)
         php occ app:disable famstock
         php occ app:enable $FORCE famstock
