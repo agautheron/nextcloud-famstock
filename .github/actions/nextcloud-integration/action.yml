@@ -27,7 +27,7 @@ runs:
 
     - name: Copy the app into the server
       shell: bash
-      run: rsync -a --exclude .git --exclude server --exclude vendor ./ server/apps/famstock/
+      run: rsync -a --exclude /.git --exclude /server --exclude /vendor --exclude /build ./ server/apps/famstock/
 
     - name: Set up PHP ${{ inputs.php }}
       uses: shivammathur/setup-php@v2
