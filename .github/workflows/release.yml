@@ -1,0 +1,70 @@
+# Publishes a release when a tag vX.Y.Z is pushed:
+#   1. checks that the tag matches <version> in appinfo/info.xml
+#   2. builds the tarball (tools/package.sh)
+#   3. attaches it to a GitHub release (notes taken from CHANGELOG.md)
+#   4. signs it and publishes it on apps.nextcloud.com
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   APP_PRIVATE_KEY  content of famstock.key (certificate from nextcloud/app-certificate-requests)
+#   APPSTORE_TOKEN   API token of your apps.nextcloud.com account
+# Without these secrets only the GitHub release is created.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          app="$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("appinfo/info.xml").getroot().findtext("version"))')"
+          [ "$tag" = "$app" ] || { echo "::error::tag $tag != info.xml version $app"; exit 1; }
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+
+      - name: Build tarball
+        run: tools/package.sh
+
+      - name: Release notes
+        run: |
+          awk -v v="${{ steps.version.outputs.version }}" '
+            /^## / { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
+            found { print }' CHANGELOG.md > build/notes.md
+          [ -s build/notes.md ] || echo "FamStock ${{ steps.version.outputs.version }}" > build/notes.md
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/artifacts/famstock.tar.gz \
+            --title "FamStock ${{ steps.version.outputs.version }}" --notes-file build/notes.md
+
+      - name: Publish on apps.nextcloud.com
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+        run: |
+          if [ -z "$APP_PRIVATE_KEY" ] || [ -z "$APPSTORE_TOKEN" ]; then
+            echo "::warning::APP_PRIVATE_KEY / APPSTORE_TOKEN not set: app store publication skipped"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$APP_PRIVATE_KEY" > "$RUNNER_TEMP/famstock.key"
+          signature="$(openssl dgst -sha512 -sign "$RUNNER_TEMP/famstock.key" build/artifacts/famstock.tar.gz | openssl base64 -A)"
+          rm -f "$RUNNER_TEMP/famstock.key"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/famstock.tar.gz"
+          jq -n --arg d "$url" --arg s "$signature" '{download: $d, signature: $s, nightly: false}' > build/payload.json
+          status="$(curl -sS -o build/response.txt -w '%{http_code}' -X POST \
+            -H "Authorization: Token $APPSTORE_TOKEN" -H 'Content-Type: application/json' \
+            --data @build/payload.json https://apps.nextcloud.com/api/v1/apps/releases)"
+          cat build/response.txt; echo
+          case "$status" in 200|201) echo "Published (HTTP $status)";; *) echo "::error::app store returned HTTP $status"; exit 1;; esac

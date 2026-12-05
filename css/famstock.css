@@ -1,0 +1,667 @@
+#famstock {
+	padding: 16px 20px 40px;
+	max-width: 1400px;
+	margin: 0 auto;
+	box-sizing: border-box;
+}
+
+#famstock *, .famstock-dialog * {
+	box-sizing: border-box;
+}
+
+.famstock-loading, .famstock-empty {
+	text-align: center;
+	color: var(--color-text-maxcontrast);
+	padding: 40px 0;
+}
+
+.famstock-empty button {
+	margin-top: 12px;
+}
+
+.famstock-forbidden {
+	max-width: 600px;
+	margin: 60px auto;
+	text-align: center;
+}
+
+/* header */
+.famstock-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-bottom: 12px;
+}
+
+.famstock-header h2 {
+	margin: 0;
+	font-size: 22px;
+	font-weight: bold;
+}
+
+.famstock-actions {
+	display: flex;
+	gap: 8px;
+}
+
+.famstock-actions .button {
+	display: inline-flex;
+	align-items: center;
+}
+
+/* category tabs */
+.famstock-tabs {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	padding-bottom: 6px;
+	margin-bottom: 10px;
+	scrollbar-width: thin;
+}
+
+.famstock-tab {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	border-radius: var(--border-radius-pill, 20px) !important;
+	white-space: nowrap;
+	margin: 0 !important;
+}
+
+.famstock-tab.active {
+	background-color: var(--color-primary-element) !important;
+	color: var(--color-primary-element-text) !important;
+	border-color: var(--color-primary-element) !important;
+}
+
+.famstock-tab .icon {
+	font-size: 18px;
+}
+
+.famstock-tab .count {
+	font-size: 12px;
+	opacity: .75;
+	background: rgba(127, 127, 127, .18);
+	border-radius: 10px;
+	padding: 0 7px;
+}
+
+/* filters */
+.famstock-filters {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-bottom: 16px;
+}
+
+.famstock-filters input[type=search] {
+	flex: 1 1 220px;
+	margin: 0;
+}
+
+.famstock-filters select {
+	flex: 1 1 160px;
+	max-width: 260px;
+	margin: 0;
+}
+
+/* grid */
+.famstock-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+	gap: 14px;
+}
+
+.famstock-card {
+	display: flex !important;
+	flex-direction: column;
+	align-items: stretch !important;
+	padding: 0 !important;
+	margin: 0 !important;
+	height: auto !important;
+	min-height: 0 !important;
+	text-align: left;
+	white-space: normal !important;
+	overflow: hidden;
+	border: 1px solid var(--color-border) !important;
+	border-radius: var(--border-radius-large, 10px) !important;
+	background: var(--color-main-background) !important;
+	color: var(--color-main-text) !important;
+	font-weight: normal !important;
+	cursor: pointer;
+	transition: box-shadow .15s, transform .15s;
+}
+
+.famstock-card:hover, .famstock-card:focus-visible {
+	box-shadow: 0 2px 12px var(--color-box-shadow, rgba(0, 0, 0, .2));
+	transform: translateY(-1px);
+}
+
+.famstock-card .photo {
+	position: relative;
+	aspect-ratio: 4 / 3;
+	background: var(--color-background-dark);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+}
+
+.famstock-card .photo img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.famstock-card .placeholder, .famstock-preview .placeholder {
+	font-size: 56px;
+	opacity: .55;
+}
+
+.famstock-card .qty {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text);
+	border-radius: 12px;
+	padding: 1px 9px;
+	font-weight: bold;
+	font-size: 13px;
+}
+
+.famstock-card .qty.zero {
+	background: #c62828;
+	color: #fff;
+}
+
+.famstock-card .body {
+	padding: 10px 12px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.famstock-card .title {
+	font-weight: bold;
+	line-height: 1.3;
+}
+
+.famstock-card .brand, .famstock-card .location {
+	color: var(--color-text-maxcontrast);
+	font-size: 13px;
+}
+
+.famstock-card .meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.chip {
+	display: inline-block;
+	font-size: 12px;
+	padding: 1px 8px;
+	border-radius: 10px;
+	background: var(--color-background-dark);
+}
+
+.chip.owner {
+	background: var(--color-primary-element-light, var(--color-primary-light));
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+}
+
+/* fixed colours: theme status colours vary a lot between Nextcloud versions */
+.chip.state-new { background: #2e7d32; color: #fff; }
+.chip.state-used { background: #e0e0e0; color: #333; }
+.chip.state-worn { background: #f9a825; color: #222; }
+.chip.state-to_give { background: #c62828; color: #fff; }
+
+/* dialog */
+.famstock-dialog {
+	position: fixed;
+	inset: 0;
+	margin: auto;
+	height: fit-content;
+	overflow: auto;
+	width: min(760px, calc(100vw - 24px));
+	max-height: calc(100vh - 24px);
+	padding: 20px;
+	border: none;
+	border-radius: var(--border-radius-large, 10px);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	box-shadow: 0 0 40px rgba(0, 0, 0, .35);
+}
+
+.famstock-dialog::backdrop {
+	background: rgba(0, 0, 0, .45);
+}
+
+.famstock-dialog h3 {
+	margin: 0 0 14px;
+	font-size: 20px;
+	font-weight: bold;
+}
+
+.famstock-form {
+	display: flex;
+	gap: 18px;
+}
+
+.famstock-photo-block {
+	flex: 0 0 220px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.famstock-preview {
+	aspect-ratio: 1;
+	border-radius: var(--border-radius-large, 10px);
+	background: var(--color-background-dark);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+}
+
+.famstock-preview img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.photo-buttons {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.photo-buttons button {
+	margin: 0;
+	width: 100%;
+}
+
+.famstock-fields {
+	flex: 1;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 4px 12px;
+	align-content: start;
+}
+
+.famstock-field {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.famstock-field.wide {
+	grid-column: 1 / -1;
+}
+
+.famstock-field > span {
+	font-size: 13px;
+	color: var(--color-text-maxcontrast);
+}
+
+.famstock-field input, .famstock-field select, .famstock-field textarea {
+	width: 100%;
+	margin: 2px 0 0;
+}
+
+.famstock-field small.error {
+	color: var(--color-error-text, var(--color-error));
+	min-height: 1em;
+	font-size: 12px;
+}
+
+.famstock-qty {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+}
+
+.famstock-qty input {
+	text-align: center;
+	flex: 1;
+	min-width: 0;
+}
+
+.famstock-qty button {
+	margin: 2px 0 0;
+	min-width: 40px;
+	font-size: 18px;
+}
+
+.famstock-dialog footer {
+	position: sticky;
+	bottom: -20px;
+	padding: 10px 0;
+	background: var(--color-main-background);
+	display: flex;
+	gap: 8px;
+	margin-top: 14px;
+	align-items: center;
+}
+
+.famstock-dialog footer .spacer {
+	flex: 1;
+}
+
+.famstock-dialog button.danger {
+	color: var(--color-error-text, var(--color-error));
+	border-color: var(--color-error);
+}
+
+/* toast */
+.famstock-toast {
+	position: fixed;
+	left: 50%;
+	bottom: 24px;
+	transform: translate(-50%, 20px);
+	opacity: 0;
+	background: var(--color-main-text);
+	color: var(--color-main-background);
+	padding: 10px 18px;
+	border-radius: var(--border-radius-large, 10px);
+	z-index: 100000;
+	transition: opacity .25s, transform .25s;
+	pointer-events: none;
+}
+
+.famstock-toast.visible {
+	opacity: 1;
+	transform: translate(-50%, 0);
+}
+
+.famstock-toast.error {
+	background: #c62828;
+	color: #fff;
+}
+
+/* mobile */
+@media (max-width: 640px) {
+	#famstock {
+		padding: 10px 10px 40px;
+	}
+
+	.famstock-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+	}
+
+	.famstock-form {
+		flex-direction: column;
+	}
+
+	.famstock-photo-block {
+		flex: none;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.famstock-preview {
+		width: 120px;
+		flex: 0 0 120px;
+	}
+
+	.photo-buttons {
+		flex: 1;
+	}
+
+	.famstock-fields {
+		grid-template-columns: 1fr;
+	}
+
+	.famstock-dialog {
+		padding: 14px;
+	}
+
+	.famstock-dialog footer {
+		bottom: -14px;
+	}
+}
+
+.famstock-tab-admin {
+	text-decoration: none;
+	padding: 0 12px !important;
+}
+
+/* QR labels: only the label sheet is printed */
+.famstock-labels {
+	display: none;
+}
+
+@media print {
+	body.famstock-printing > *:not(#famstock-labels) {
+		display: none !important;
+	}
+
+	body.famstock-printing {
+		background: #fff !important;
+	}
+
+	body.famstock-printing .famstock-labels {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4mm;
+		padding: 0;
+		color: #000;
+	}
+
+	.famstock-label {
+		display: flex;
+		gap: 3mm;
+		align-items: center;
+		border: 1px dashed #999;
+		border-radius: 2mm;
+		padding: 3mm;
+		break-inside: avoid;
+		font-family: sans-serif;
+	}
+
+	.famstock-label svg {
+		width: 22mm;
+		height: 22mm;
+		flex: 0 0 22mm;
+	}
+
+	.famstock-label-text {
+		display: flex;
+		flex-direction: column;
+		font-size: 9pt;
+		line-height: 1.25;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.famstock-label-text strong {
+		font-size: 10pt;
+	}
+
+	.famstock-label-text small {
+		color: #555;
+	}
+
+	@page {
+		margin: 10mm;
+	}
+}
+
+/* ---------- 1.2: extra fields, loans, user categories ---------- */
+.famstock-form {
+	flex-wrap: wrap;
+}
+
+.famstock-form > .famstock-extra,
+.famstock-form > .famstock-loans,
+.famstock-form > small.error {
+	flex: 1 1 100%;
+}
+
+.famstock-extra:empty {
+	display: none;
+}
+
+.famstock-field.famstock-check {
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	align-items: center;
+	gap: 8px;
+	align-self: end;
+	min-height: 36px;
+}
+
+.famstock-field.famstock-check > input[type=checkbox] {
+	width: auto;
+	min-height: 0;
+	height: 18px;
+	flex: 0 0 18px;
+	margin: 0;
+}
+
+.famstock-field.famstock-check > span {
+	font-size: inherit;
+	color: inherit;
+}
+
+.famstock-form > small.error {
+	color: var(--color-error-text, var(--color-error));
+}
+
+.famstock-loans {
+	border-top: 1px solid var(--color-border);
+	padding-top: 8px;
+}
+
+.famstock-loans h4 {
+	margin: 0 0 6px;
+	font-weight: bold;
+}
+
+.famstock-loans .loan-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 4px 0;
+}
+
+.famstock-loans .loan-actions label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.loan-active {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px 12px;
+	border-radius: var(--border-radius-large, 10px);
+	background: var(--color-primary-element-light, #e6f0fa);
+}
+
+.loan-active.overdue {
+	background: var(--color-main-background);
+	border: 2px solid var(--color-error, #c62828);
+}
+
+.loan-active.overdue > span:first-of-type {
+	color: var(--color-error-text, var(--color-error, #c62828));
+	font-weight: bold;
+}
+
+.loan-form {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 4px 12px;
+	padding: 8px 12px;
+	border-radius: var(--border-radius-large, 10px);
+	background: var(--color-background-dark);
+}
+
+.loan-form .loan-actions,
+.loan-form .error {
+	grid-column: 1 / -1;
+}
+
+.loan-history ul {
+	margin: 4px 0 0 18px;
+	list-style: disc;
+}
+
+.famstock-card .loan {
+	font-size: 12px;
+	margin-top: 4px;
+	padding: 2px 8px;
+	border-radius: 10px;
+	align-self: flex-start;
+	background: var(--color-primary-element-light, #e6f0fa);
+	color: var(--color-main-text);
+}
+
+.famstock-card .loan.borrowed {
+	background: #ede7f6;
+	color: #311b92;
+}
+
+.famstock-card .loan.overdue {
+	background: #c62828;
+	color: #fff;
+}
+
+.famstock-card .loan.returned {
+	background: var(--color-background-dark);
+	color: var(--color-text-maxcontrast);
+}
+
+.famstock-tab-add {
+	padding: 0 14px !important;
+	font-weight: bold;
+}
+
+.famstock-fields-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 4px 0;
+}
+
+.famstock-fields-editor .row {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+}
+
+.famstock-fields-editor .row input {
+	flex: 2 1 10em;
+	min-width: 0;
+	width: auto;
+}
+
+.famstock-fields-editor .row select {
+	flex: 1 1 8em;
+	min-width: 0;
+	width: auto;
+}
+
+.famstock-fields-editor .row button {
+	flex: 0 0 auto;
+}
+
+.famstock-error {
+	color: var(--color-error-text, var(--color-error));
+}
+
+@media (max-width: 700px) {
+	.loan-form {
+		grid-template-columns: 1fr;
+	}
+}

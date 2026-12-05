@@ -1,0 +1,89 @@
+name: Nextcloud integration test
+description: Install a Nextcloud server, enable FamStock and run the API smoke test
+inputs:
+  server:
+    description: nextcloud/server branch (stable35, master, ...)
+    required: true
+  php:
+    description: PHP version
+    required: true
+  db:
+    description: sqlite, mysql or pgsql
+    default: sqlite
+  force:
+    description: Pass --force to app:enable (for versions above max-version)
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Checkout Nextcloud ${{ inputs.server }}
+      uses: actions/checkout@v4
+      with:
+        repository: nextcloud/server
+        ref: ${{ inputs.server }}
+        submodules: true
+        path: server
+        persist-credentials: false
+
+    - name: Copy the app into the server
+      shell: bash
+      run: rsync -a --exclude /.git --exclude /server --exclude /vendor --exclude /build ./ server/apps/famstock/
+
+    - name: Set up PHP ${{ inputs.php }}
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php }}
+        extensions: ctype, curl, dom, exif, fileinfo, gd, iconv, intl, json, mbstring, openssl, pdo_sqlite, pdo_mysql, pdo_pgsql, posix, sqlite3, xml, zip
+        ini-values: memory_limit=1G, upload_max_filesize=32M, post_max_size=32M
+        coverage: none
+        tools: none
+
+    - name: Install Nextcloud (${{ inputs.db }})
+      shell: bash
+      working-directory: server
+      run: |
+        set -e
+        case "${{ inputs.db }}" in
+          mysql) DB_ARGS="--database=mysql --database-host=127.0.0.1 --database-port=3306 --database-name=nextcloud --database-user=root --database-pass=rootpassword" ;;
+          pgsql) DB_ARGS="--database=pgsql --database-host=127.0.0.1 --database-port=5432 --database-name=nextcloud --database-user=postgres --database-pass=rootpassword" ;;
+          *)     DB_ARGS="--database=sqlite" ;;
+        esac
+        php occ maintenance:install --verbose $DB_ARGS --admin-user=admin --admin-pass=admin
+        php occ config:system:set debug --value=true --type=boolean
+        php occ config:system:set trusted_domains 1 --value=localhost:8080
+
+    - name: Enable FamStock
+      shell: bash
+      working-directory: server
+      run: |
+        set -e
+        FORCE=""; [ "${{ inputs.force }}" = "true" ] && FORCE="--force"
+        php occ app:enable $FORCE famstock
+        php occ app:list --output=json | php -r 'exit(isset(json_decode(stream_get_contents(STDIN), true)["enabled"]["famstock"]) ? 0 : 1);'
+        # disable / re-enable must keep working (migration idempotent)
+        php occ app:disable famstock
+        php occ app:enable $FORCE famstock
+
+    - name: API smoke test
+      shell: bash
+      run: |
+        set -e
+        (cd server && PHP_CLI_SERVER_WORKERS=4 php -S localhost:8080 > ../php-server.log 2>&1 &)
+        for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8080/status.php && break; sleep 1; done
+        tests/Integration/api-smoke.sh http://localhost:8080 admin admin
+
+    - name: Check the Nextcloud log for app errors
+      shell: bash
+      run: |
+        LOG=server/data/nextcloud.log
+        if [ -f "$LOG" ] && grep -i 'famstock' "$LOG" | grep -E '"level":[34]'; then
+          echo "::error::FamStock produced errors in nextcloud.log"
+          exit 1
+        fi
+
+    - name: Show logs on failure
+      if: failure()
+      shell: bash
+      run: |
+        tail -n 100 server/data/nextcloud.log || true
+        tail -n 50 php-server.log || true

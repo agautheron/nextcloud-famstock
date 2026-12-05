@@ -6,3 +6,4 @@
 .DS_Store
 /composer.local.json
 /composer.local.lock
+__pycache__/
