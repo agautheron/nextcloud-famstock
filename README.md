@@ -40,6 +40,8 @@ Interface en **anglais et en français** (selon la langue de l'utilisateur). Une
 
 <img src="docs/screenshot-mobile.png" alt="FamStock sur mobile" width="280">
 
+![Champs supplémentaires et prêt en retard](docs/screenshot-loan.png)
+
 ![Administration des catégories](docs/screenshot-admin.png)
 
 Compatible **Nextcloud 28 à 35**, PHP 8.1+ (selon ce qu'accepte votre version de Nextcloud).
