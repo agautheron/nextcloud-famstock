@@ -119,7 +119,7 @@ class Item extends Entity implements JsonSerializable {
 
 	/** @param list<array<string,mixed>> $loans */
 	public function setLoanList(array $loans): void {
-		$this->setLoans($loans === [] ? null : (string)json_encode(array_values($loans), JSON_UNESCAPED_UNICODE));
+		$this->setLoans($loans === [] ? null : (string)json_encode($loans, JSON_UNESCAPED_UNICODE));
 	}
 
 	/** The loan in progress (not returned yet), if any. */

@@ -30,8 +30,12 @@ class Notifier implements INotifier {
 	public function prepare(INotification $notification, string $languageCode): INotification {
 		if ($notification->getApp() !== Application::APP_ID || $notification->getSubject() !== 'loan_overdue') {
 			$unknown = '\OCP\Notification\UnknownNotificationException'; // Nextcloud 30+
-			/** @psalm-suppress MixedMethodCall */
-			throw class_exists($unknown) ? new $unknown() : new \InvalidArgumentException();
+			if (class_exists($unknown)) {
+				/** @var \Exception $exception */
+				$exception = new $unknown();
+				throw $exception;
+			}
+			throw new \InvalidArgumentException();
 		}
 		$l = $this->l10nFactory->get(Application::APP_ID, $languageCode);
 		$p = $notification->getSubjectParameters();

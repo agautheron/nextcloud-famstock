@@ -67,6 +67,6 @@ class Category extends Entity implements JsonSerializable {
 
 	/** @param list<array{key: string, label: string, type: string}> $fields */
 	public function setFieldList(array $fields): void {
-		$this->setFieldDefs($fields === [] ? null : (string)json_encode(array_values($fields), JSON_UNESCAPED_UNICODE));
+		$this->setFieldDefs($fields === [] ? null : (string)json_encode($fields, JSON_UNESCAPED_UNICODE));
 	}
 }
