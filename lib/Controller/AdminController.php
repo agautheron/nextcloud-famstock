@@ -21,7 +21,7 @@ use OCP\IRequest;
 class AdminController extends Controller {
 	use ApiResponses;
 
-	private const FIELDS = ['name', 'icon', 'sizeLabel', 'sizeHint'];
+	private const FIELDS = ['name', 'icon', 'sizeLabel', 'sizeHint', 'fields'];
 
 	public function __construct(
 		IRequest $request,

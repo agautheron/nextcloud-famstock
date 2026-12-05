@@ -2,6 +2,21 @@
 
 All notable changes to FamStock. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+- Any allowed user can create a category (web and API); renaming, ordering and deleting stay
+  reserved to administrators.
+- Extra fields per category (text, number, date, yes/no), defined by administrators or when a
+  category is created; values are part of the item, searched and exported in the CSV.
+- Loans: items lent to or borrowed from someone, with contact, expected return date, notes and
+  history; filters for lent, borrowed, overdue and given-back items; name suggestions.
+- Nextcloud notification when a loan is overdue (background job, every 6 hours).
+- OCS: `POST /categories`; items carry `extra` and `loans`, categories carry `fields`.
+
+### Changed
+- Dates are shown in the Nextcloud language rather than the browser's.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

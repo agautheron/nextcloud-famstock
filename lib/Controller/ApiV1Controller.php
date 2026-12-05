@@ -57,6 +57,15 @@ class ApiV1Controller extends OCSController {
 		return $this->guarded(fn () => $this->categories->findAll());
 	}
 
+	/** Any allowed user can add a category (renaming, ordering, deleting: admins). */
+	#[NoAdminRequired]
+	public function createCategory(): Response {
+		return $this->guarded(
+			fn () => $this->categories->create($this->inputFields(ItemApiController::CATEGORY_FIELDS)),
+			Http::STATUS_CREATED,
+		);
+	}
+
 	/**
 	 * Full inventory, or only what changed since a previous `serverTime`.
 	 * Always includes the categories, so one call is enough to sync.
@@ -83,7 +92,7 @@ class ApiV1Controller extends OCSController {
 	/** Send `baseRevision` to get a 409 instead of overwriting a concurrent change. */
 	#[NoAdminRequired]
 	public function update(int $id): Response {
-		return $this->guarded(fn () => $this->service->update($id, $this->inputFields(ItemApiController::FIELDS), $this->baseRevision()));
+		return $this->guarded(fn () => $this->service->update($id, $this->inputFields(ItemApiController::FIELDS), $this->baseRevision(), (string)$this->userId));
 	}
 
 	#[NoAdminRequired]

@@ -83,3 +83,25 @@
 .famstock-admin-status.error {
 	color: var(--color-error-text, var(--color-error));
 }
+
+.famstock-fields-row td {
+	background: var(--color-background-dark);
+	padding: 8px 12px !important;
+}
+
+.famstock-fields-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.famstock-fields-editor .row {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+}
+
+.famstock-fields-editor .row input[type=text] {
+	flex: 1;
+	max-width: 320px;
+}

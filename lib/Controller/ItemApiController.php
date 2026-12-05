@@ -29,7 +29,10 @@ class ItemApiController extends Controller {
 	use ApiResponses;
 
 	public const FIELDS = ['category', 'name', 'brand', 'owner', 'size', 'quantity',
-		'location', 'state', 'purchaseDate', 'price', 'notes'];
+		'location', 'state', 'purchaseDate', 'price', 'notes', 'extra', 'loans'];
+
+	/** What any allowed user may set when creating a category (editing is for admins). */
+	public const CATEGORY_FIELDS = ['name', 'icon', 'sizeLabel', 'sizeHint', 'fields'];
 
 	public function __construct(
 		IRequest $request,
@@ -61,6 +64,11 @@ class ItemApiController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	public function createCategory(): Response {
+		return $this->guarded(fn () => $this->categories->create($this->inputFields(self::CATEGORY_FIELDS)), Http::STATUS_CREATED);
+	}
+
+	#[NoAdminRequired]
 	public function index(string $category = ''): Response {
 		return $this->guarded(fn () => $this->service->findAll($category));
 	}
@@ -80,7 +88,7 @@ class ItemApiController extends Controller {
 
 	#[NoAdminRequired]
 	public function update(int $id): Response {
-		return $this->guarded(fn () => $this->service->update($id, $this->inputFields(self::FIELDS), $this->baseRevision()));
+		return $this->guarded(fn () => $this->service->update($id, $this->inputFields(self::FIELDS), $this->baseRevision(), (string)$this->userId));
 	}
 
 	#[NoAdminRequired]
@@ -124,8 +132,12 @@ class ItemApiController extends Controller {
 			return new JSONResponse(['message' => $this->accessDeniedMessage()], Http::STATUS_FORBIDDEN);
 		}
 		$categoryNames = [];
+		$fieldLabels = [];
 		foreach ($this->categories->findAll() as $category) {
 			$categoryNames[$category->getSlug()] = $category->getName();
+			foreach ($category->getFieldList() as $field) {
+				$fieldLabels[$category->getSlug()][$field['key']] = $field;
+			}
 		}
 		$states = [
 			'new' => $this->l->t('New'),
@@ -141,6 +153,7 @@ class ItemApiController extends Controller {
 			$this->l->t('Category'), $this->l->t('Name'), $this->l->t('Brand'), $this->l->t('Owner'),
 			$this->l->t('Size'), $this->l->t('Quantity'), $this->l->t('Location'), $this->l->t('Condition'),
 			$this->l->t('Purchase date'), $this->l->t('Price'), $this->l->t('Notes'),
+			$this->l->t('Loan'), $this->l->t('Other information'),
 		], ';', '"', '\\');
 		foreach ($this->service->findAll() as $item) {
 			fputcsv($out, [
@@ -151,6 +164,8 @@ class ItemApiController extends Controller {
 				$item->getPurchaseDate() ?? '',
 				$item->getPrice() === null ? '' : number_format((float)$item->getPrice(), 2, ',', ''),
 				$item->getNotes(),
+				$this->loanText($item->getLoanList()),
+				$this->extraText($item->getExtraMap(), $fieldLabels[$item->getCategory()] ?? []),
 			], ';', '"', '\\');
 		}
 		rewind($out);
@@ -158,5 +173,36 @@ class ItemApiController extends Controller {
 		fclose($out);
 
 		return new DataDownloadResponse($csv, 'famstock-' . date('Y-m-d') . '.csv', 'text/csv; charset=utf-8');
+	}
+
+	/** @param list<array<string,mixed>> $loans */
+	private function loanText(array $loans): string {
+		$last = $loans === [] ? null : $loans[count($loans) - 1];
+		if ($last === null) {
+			return '';
+		}
+		$person = (string)($last['person'] ?? '');
+		$borrowed = ($last['direction'] ?? '') === 'borrowed';
+		if (($last['returned'] ?? null) !== null) {
+			return $borrowed ? $this->l->t('Given back to %s', [$person]) : '';
+		}
+		$text = $borrowed ? $this->l->t('Borrowed from %s', [$person]) : $this->l->t('Lent to %s', [$person]);
+		return ($last['due'] ?? null) ? $text . ' (' . $this->l->t('until %s', [(string)$last['due']]) . ')' : $text;
+	}
+
+	/**
+	 * @param array<string,string> $values
+	 * @param array<string,array{key: string, label: string, type: string}> $fields
+	 */
+	private function extraText(array $values, array $fields): string {
+		$parts = [];
+		foreach ($values as $key => $value) {
+			$field = $fields[$key] ?? null;
+			if ($field === null) {
+				continue;
+			}
+			$parts[] = $field['label'] . ': ' . ($field['type'] === 'bool' ? $this->l->t('yes') : $value);
+		}
+		return implode(' | ', $parts);
 	}
 }

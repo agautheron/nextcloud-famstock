@@ -40,6 +40,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setUpdatedAt(int $updatedAt)
  * @method int getRevision()
  * @method void setRevision(int $revision)
+ * @method string|null getExtra()
+ * @method void setExtra(?string $extra)
+ * @method string|null getLoans()
+ * @method void setLoans(?string $loans)
  */
 class Item extends Entity implements JsonSerializable {
 	protected $category = '';
@@ -58,6 +62,10 @@ class Item extends Entity implements JsonSerializable {
 	protected $createdAt = 0;
 	protected $updatedAt = 0;
 	protected $revision = 1;
+	/** JSON object: values of the category's extra fields (key => string) */
+	protected $extra = null;
+	/** JSON list of loans, newest last (see LoanService) */
+	protected $loans = null;
 
 	public function __construct() {
 		$this->addType('quantity', 'integer');
@@ -87,6 +95,40 @@ class Item extends Entity implements JsonSerializable {
 			'createdAt' => (int)$this->createdAt,
 			'updatedAt' => (int)$this->updatedAt,
 			'revision' => (int)$this->revision,
+			'extra' => (object)$this->getExtraMap(),
+			'loans' => $this->getLoanList(),
 		];
+	}
+
+	/** @return array<string,string> */
+	public function getExtraMap(): array {
+		$decoded = is_string($this->extra) && $this->extra !== '' ? json_decode($this->extra, true) : null;
+		return is_array($decoded) ? array_map('strval', $decoded) : [];
+	}
+
+	/** @param array<string,string> $values */
+	public function setExtraMap(array $values): void {
+		$this->setExtra($values === [] ? null : (string)json_encode((object)$values, JSON_UNESCAPED_UNICODE));
+	}
+
+	/** @return list<array<string,mixed>> */
+	public function getLoanList(): array {
+		$decoded = is_string($this->loans) && $this->loans !== '' ? json_decode($this->loans, true) : null;
+		return is_array($decoded) ? array_values(array_filter($decoded, 'is_array')) : [];
+	}
+
+	/** @param list<array<string,mixed>> $loans */
+	public function setLoanList(array $loans): void {
+		$this->setLoans($loans === [] ? null : (string)json_encode(array_values($loans), JSON_UNESCAPED_UNICODE));
+	}
+
+	/** The loan in progress (not returned yet), if any. */
+	public function getActiveLoan(): ?array {
+		foreach (array_reverse($this->getLoanList()) as $loan) {
+			if (($loan['returned'] ?? null) === null) {
+				return $loan;
+			}
+		}
+		return null;
 	}
 }

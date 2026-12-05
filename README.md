@@ -7,12 +7,24 @@ Application Nextcloud simple pour gérer le stock d'équipement de la famille. C
 - 🎿 **Skis de descente**
 - 🥾 **Chaussures de ski**
 
-Les administrateurs peuvent en ajouter d'autres (rollers, casques, combinaisons…) dans
-*Paramètres d'administration → FamStock*.
+Chaque membre de la famille peut en **ajouter d'autres** (rollers, trottinettes, casques…) avec le
+bouton **+** des onglets, depuis le web ou l'application Android. Renommer, réordonner ou supprimer une
+catégorie reste réservé aux administrateurs (*Paramètres d'administration → FamStock*).
 
 Pour chaque article : nom / modèle, marque, **propriétaire** (membre de la famille), **taille / pointure**
 (libellé adapté à la catégorie), **quantité**, **emplacement** (garage, cave…), **état** (neuf, bon, usé,
 très usé, à donner / vendre), **date et prix d'achat**, notes et **une photo**.
+
+**Informations supplémentaires par catégorie** : chaque catégorie peut avoir ses propres champs
+(texte, nombre, date, oui / non), par exemple « Numéro de cadre » et « Date de révision » pour les vélos,
+« Longueur (cm) » et « Réglage des fixations » pour les skis.
+
+**Prêts et emprunts** : on note à qui un article est **prêté** (ou de qui il est **emprunté**), depuis
+quand, la date de retour prévue et un contact facultatif ; les noms déjà saisis sont proposés. Un
+filtre montre les articles prêtés, empruntés, **en retard** ou rendus, chaque fiche garde
+l'**historique des prêts**, et la personne qui a enregistré un prêt reçoit une **notification
+Nextcloud** quand la date de retour est dépassée (tâche de fond toutes les 6 h ; nécessite l'app
+*Notifications* et un cron Nextcloud). Un objet emprunté puis rendu est masqué de la liste par défaut.
 
 L'interface est pensée pour le téléphone : on prend la photo directement avec l'appareil, la quantité se
 règle avec des boutons −/+, et les propriétaires, marques et emplacements déjà saisis sont proposés
@@ -50,7 +62,8 @@ Pour mettre à jour : `git pull` dans le dossier `apps/famstock`, puis `occ upgr
 *Paramètres d'administration → FamStock* (ou le bouton ⚙️ dans l'app pour un administrateur) :
 
 - **Catégories** : nom, icône (emoji), libellé de la taille (« Pointure EU », « Longueur (cm) »…) et
-  exemple, ordre des onglets. Une catégorie ne peut être supprimée que si elle est vide. Les
+  exemple, ordre des onglets, **champs supplémentaires** (bouton *Champs*). Une catégorie ne peut être
+  supprimée que si elle est vide ; retirer un champ le masque sans effacer les valeurs déjà saisies. Les
   catégories par défaut sont créées à l'installation dans la langue du serveur (`default_language`).
 - **Qui voit l'inventaire ?** L'inventaire est **commun** : tous les utilisateurs voient et modifient
   les mêmes articles. On peut le réserver à un groupe (par exemple « famille ») ; les administrateurs
@@ -80,7 +93,8 @@ Base : `/ocs/v2.php/apps/famstock/api/v1`, authentification basique (de préfér
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| GET | `/categories` | catégories (clé, nom, icône, libellé de taille) |
+| GET | `/categories` | catégories (clé, nom, icône, libellé de taille, `fields`) |
+| POST | `/categories` | création d'une catégorie par un utilisateur (`name`, `icon`, `sizeLabel`, `sizeHint`, `fields`) |
 | GET | `/items?since=<serverTime>` | synchro : `items`, `deleted` (ids supprimés), `categories`, `serverTime`, `full` |
 | POST | `/items` | création (JSON) |
 | GET / PUT / DELETE | `/items/{id}` | lecture, modification partielle, suppression |
@@ -92,6 +106,19 @@ Chaque article a une `revision` ; en envoyant `baseRevision` (corps JSON pour PU
 DELETE), le serveur répond **409** avec `current` (la version actuelle) si l'article a été modifié
 entre-temps. La capability `famstock` (`/ocs/v2.php/cloud/capabilities`) indique que l'app est
 installée, la version de l'API et si l'utilisateur y a accès.
+
+Depuis la 1.2, un article contient aussi `extra` (objet `clé du champ → valeur texte`, `"1"` pour oui)
+et `loans` (historique complet, du plus ancien au plus récent) :
+
+```json
+{"id": "a1b2c3", "direction": "lent", "person": "Paul", "contact": "06…", "start": "2026-11-01",
+ "due": "2026-11-15", "returned": null, "notes": "", "by": "lea"}
+```
+
+`direction` vaut `lent` (prêté) ou `borrowed` (emprunté) ; un seul prêt peut être en cours
+(`returned` à `null`). Le client renvoie la liste entière ; `by` (qui recevra le rappel) est fixé par
+le serveur. Les catégories ont `fields` : `[{"key": "frame", "label": "Numéro de cadre", "type": "text"}]`
+avec `type` parmi `text`, `number`, `date`, `bool`.
 
 ```bash
 curl -u lea:MOT-DE-PASSE-APP -H 'OCS-APIRequest: true' -H 'Accept: application/json' \

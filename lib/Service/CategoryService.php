@@ -12,6 +12,8 @@ use OCP\IL10N;
 
 class CategoryService {
 	private const LIMITS = ['name' => 100, 'icon' => 16, 'sizeLabel' => 100, 'sizeHint' => 100];
+	public const FIELD_TYPES = ['text', 'number', 'date', 'bool'];
+	private const MAX_FIELDS = 30;
 
 	/** @var Category[]|null */
 	private ?array $cache = null;
@@ -29,6 +31,16 @@ class CategoryService {
 			$this->cache = $this->mapper->findAll();
 		}
 		return $this->cache;
+	}
+
+	/** @return list<array{key: string, label: string, type: string}> */
+	public function fieldsOf(string $slug): array {
+		foreach ($this->findAll() as $category) {
+			if ($category->getSlug() === $slug) {
+				return $category->getFieldList();
+			}
+		}
+		return [];
 	}
 
 	public function exists(string $slug): bool {
@@ -54,7 +66,7 @@ class CategoryService {
 	/** @throws ValidationException|NotFoundException */
 	public function update(int $id, array $data): Category {
 		$category = $this->find($id);
-		$this->apply($category, $this->validate($data, false));
+		$this->apply($category, $this->validate($data, false, $category->getFieldList()));
 		$this->cache = null;
 		return $this->mapper->update($category);
 	}
@@ -114,10 +126,11 @@ class CategoryService {
 	}
 
 	/**
-	 * @return array<string,string>
+	 * @param list<array{key: string, label: string, type: string}> $currentFields
+	 * @return array<string,mixed>
 	 * @throws ValidationException
 	 */
-	public function validate(array $data, bool $full): array {
+	public function validate(array $data, bool $full, array $currentFields = []): array {
 		$errors = [];
 		$clean = [];
 		foreach (self::LIMITS as $field => $max) {
@@ -139,10 +152,70 @@ class CategoryService {
 		if (array_key_exists('name', $clean) && $clean['name'] === '') {
 			$errors['name'] = $this->l->t('The name is required.');
 		}
+		if (array_key_exists('fields', $data)) {
+			try {
+				$clean['fieldList'] = $this->validateFields($data['fields'], $currentFields);
+			} catch (ValidationException $e) {
+				$errors += $e->getErrors();
+			}
+		}
 		if ($errors !== []) {
 			throw new ValidationException($errors);
 		}
 		return $clean;
+	}
+
+	/**
+	 * Extra fields of a category: [{key?, label, type}]. Keys are stable
+	 * identifiers (values on items refer to them): an existing key is kept,
+	 * a new field gets one derived from its label.
+	 *
+	 * @param list<array{key: string, label: string, type: string}> $currentFields
+	 * @return list<array{key: string, label: string, type: string}>
+	 * @throws ValidationException
+	 */
+	public function validateFields(mixed $input, array $currentFields = []): array {
+		if ($input === null || $input === '') {
+			return [];
+		}
+		if (!is_array($input) || !array_is_list($input) || count($input) > self::MAX_FIELDS) {
+			throw new ValidationException(['fields' => $this->l->t('At most %d fields.', [self::MAX_FIELDS])]);
+		}
+		$known = array_column($currentFields, 'key');
+		$taken = [];
+		$fields = [];
+		foreach ($input as $field) {
+			$label = is_array($field) && is_scalar($field['label'] ?? null) ? trim((string)$field['label']) : '';
+			$type = is_array($field) ? ($field['type'] ?? 'text') : 'text';
+			if ($label === '' || mb_strlen($label) > 100) {
+				throw new ValidationException(['fields' => $this->l->t('Each field needs a name (at most 100 characters).')]);
+			}
+			if (!in_array($type, self::FIELD_TYPES, true)) {
+				throw new ValidationException(['fields' => $this->l->t('Unknown field type.')]);
+			}
+			$key = is_array($field) && is_string($field['key'] ?? null) ? $field['key'] : '';
+			if (!in_array($key, $known, true) || isset($taken[$key])) {
+				$base = substr(self::slugify($label), 0, 36);
+				$base = $base === 'category' ? 'field' : $base;
+				$key = $base;
+				for ($i = 2; isset($taken[$key]) || (in_array($key, $known, true) && !$this->sameField($key, $label, $currentFields)); $i++) {
+					$key = $base . '_' . $i;
+				}
+			}
+			$taken[$key] = true;
+			$fields[] = ['key' => $key, 'label' => $label, 'type' => $type];
+		}
+		return $fields;
+	}
+
+	/** A new field whose label matches an existing field gets that field's key back. */
+	private function sameField(string $key, string $label, array $currentFields): bool {
+		foreach ($currentFields as $field) {
+			if ($field['key'] === $key) {
+				return mb_strtolower($field['label']) === mb_strtolower($label);
+			}
+		}
+		return false;
 	}
 
 	/** Builds a stable identifier from the name: "Rollers & skates" -> "rollers_skates". */
@@ -166,7 +239,11 @@ class CategoryService {
 
 	private function apply(Category $category, array $clean): void {
 		foreach ($clean as $field => $value) {
-			$category->{'set' . ucfirst($field)}($value);
+			if ($field === 'fieldList') {
+				$category->setFieldList($value);
+			} else {
+				$category->{'set' . ucfirst($field)}($value);
+			}
 		}
 	}
 }

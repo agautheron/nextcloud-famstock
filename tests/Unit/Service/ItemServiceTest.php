@@ -10,6 +10,7 @@ use OCA\FamStock\Db\TombstoneMapper;
 use OCA\FamStock\Service\CategoryService;
 use OCA\FamStock\Service\ConflictException;
 use OCA\FamStock\Service\ItemService;
+use OCA\FamStock\Service\LoanService;
 use OCA\FamStock\Service\NotFoundException;
 use OCA\FamStock\Service\PhotoService;
 use OCA\FamStock\Service\ValidationException;
@@ -35,9 +36,15 @@ class ItemServiceTest extends TestCase {
 		$categories->method('exists')->willReturnCallback(
 			static fn (string $slug) => in_array($slug, ['shoes', 'bike', 'ski', 'ski_boots', 'rollers'], true),
 		);
+		$categories->method('fieldsOf')->willReturnCallback(static fn (string $slug) => $slug === 'bike' ? [
+			['key' => 'frame', 'label' => 'Frame number', 'type' => 'text'],
+			['key' => 'wheels', 'label' => 'Wheel size', 'type' => 'number'],
+			['key' => 'serviced', 'label' => 'Last service', 'type' => 'date'],
+			['key' => 'helmet', 'label' => 'Helmet included', 'type' => 'bool'],
+		] : []);
 		$time = $this->createMock(ITimeFactory::class);
 		$time->method('getTime')->willReturn(1764930000);
-		$this->service = new ItemService($this->mapper, $this->tombstones, $categories, $this->photos, $time, $this->l10n());
+		$this->service = new ItemService($this->mapper, $this->tombstones, $categories, $this->photos, $time, $this->l10n(), new LoanService($this->l10n()));
 	}
 
 	private function existing(int $id, int $revision = 1): Item {
@@ -208,5 +215,54 @@ class ItemServiceTest extends TestCase {
 	public function testFindAllWithoutFilter(): void {
 		$this->mapper->expects($this->once())->method('findAll')->with(null)->willReturn([]);
 		$this->assertSame([], $this->service->findAll(''));
+	}
+
+	public function testExtraValuesAreNormalisedByType(): void {
+		$this->assertSame(
+			['frame' => 'WTU 123', 'wheels' => '27.5', 'serviced' => '2026-03-01', 'helmet' => '1', 'other' => 'kept'],
+			$this->service->validateExtra([
+				'frame' => ' WTU 123 ', 'wheels' => '27,5', 'serviced' => '2026-03-01', 'helmet' => true,
+				'other' => 'kept', 'empty' => '', 'Bad Key!' => 'dropped',
+			], 'bike'),
+		);
+		$this->assertSame([], $this->service->validateExtra(['helmet' => false], 'bike'));
+		$this->assertSame([], $this->service->validateExtra(null, 'bike'));
+	}
+
+	public function testInvalidExtraValuesAreReportedPerField(): void {
+		try {
+			$this->service->validateExtra(['wheels' => 'big', 'serviced' => '2026-02-30', 'frame' => ['x']], 'bike');
+			$this->fail('expected a validation error');
+		} catch (ValidationException $e) {
+			$this->assertSame(['extra.wheels', 'extra.serviced', 'extra.frame'], array_keys($e->getErrors()));
+		}
+	}
+
+	public function testCreateStoresExtraAndLoans(): void {
+		$this->mapper->method('insert')->willReturnArgument(0);
+		$item = $this->service->create([
+			'category' => 'bike', 'name' => 'VTT', 'extra' => ['wheels' => '29'],
+			'loans' => [['direction' => 'lent', 'person' => 'Paul', 'start' => '2026-11-01', 'due' => '2026-11-15']],
+		], 'alice');
+		$this->assertSame(['wheels' => '29'], $item->getExtraMap());
+		$loan = $item->getActiveLoan();
+		$this->assertNotNull($loan);
+		$this->assertSame('Paul', $loan['person']);
+		$this->assertSame('alice', $loan['by']);
+		$json = json_decode((string)json_encode($item), true);
+		$this->assertSame('29', $json['extra']['wheels']);
+		$this->assertCount(1, $json['loans']);
+	}
+
+	public function testUpdateKeepsTheAuthorOfALoan(): void {
+		$item = $this->existing(5);
+		$item->setLoanList([['id' => 'abc', 'direction' => 'lent', 'person' => 'Paul', 'contact' => '', 'notes' => '',
+			'start' => '2026-11-01', 'due' => null, 'returned' => null, 'by' => 'alice']]);
+		$this->mapper->method('find')->willReturn($item);
+		$this->mapper->method('update')->willReturnArgument(0);
+		$updated = $this->service->update(5, ['loans' => [['id' => 'abc', 'direction' => 'lent', 'person' => 'Paul',
+			'start' => '2026-11-01', 'returned' => '2026-11-20', 'by' => 'mallory']]], 1, 'bob');
+		$this->assertSame('alice', $updated->getLoanList()[0]['by']);
+		$this->assertNull($updated->getActiveLoan());
 	}
 }

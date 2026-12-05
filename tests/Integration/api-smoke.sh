@@ -132,6 +132,55 @@ call DELETE "$APP/admin/categories/$CAT_ID"; expect 200 "empty category deleted"
 call PUT "$APP/admin/categories/order" -H 'Content-Type: application/json' --data "{\"ids\":$ORIGINAL_ORDER}"
 expect 200 "original category order restored"
 
+# ---------------------------------------------------------------- v1.2: user categories, fields, loans
+call POST "$APP/api/categories" -H 'Content-Type: application/json' \
+	--data '{"name":"Trottinettes","icon":"🛴","fields":[{"label":"Wheel size","type":"number"},{"label":"Serviced","type":"date"},{"label":"Foldable","type":"bool"}]}'
+expect 201 "user creates a category with fields"
+TROT_ID="$(json id)"; TROT_KEY="$(json key)"
+check "$(json fields.0.key)" "wheel_size" "field key from its label"
+check "$(json fields.2.type)" "bool" "field type kept"
+
+call PUT "$APP/admin/categories/$TROT_ID" -H 'Content-Type: application/json' \
+	--data '{"fields":[{"key":"wheel_size","label":"Wheels (mm)","type":"number"},{"key":"serviced","label":"Serviced","type":"date"}]}'
+expect 200 "admin edits the fields"
+check "$(json fields.0.key)" "wheel_size" "field key kept on rename"
+check "$(json fields.0.label)" "Wheels (mm)" "field renamed"
+
+call POST "$API" -H 'Content-Type: application/json' --data "{\"category\":\"$TROT_KEY\",\"name\":\"Trott\",\"extra\":{\"wheel_size\":\"abc\"}}"
+expect 400 "invalid extra value rejected"
+grep -q 'extra.wheel_size' "$TMP/body" || fail "extra error reported per field"
+
+call POST "$API" -H 'Content-Type: application/json' \
+	--data "{\"category\":\"$TROT_KEY\",\"name\":\"Trott\",\"extra\":{\"wheel_size\":\"120,5\",\"serviced\":\"2026-04-01\"},\"loans\":[{\"direction\":\"lent\",\"person\":\"Paul\",\"contact\":\"06 00\",\"start\":\"2026-11-01\",\"due\":\"2026-11-15\"}]}"
+expect 201 "item with extra values and a loan"
+TROT_ITEM="$(json id)"
+check "$(json extra.wheel_size)" "120.5" "number field normalised"
+check "$(json loans.0.person)" "Paul" "loan stored"
+check "$(json loans.0.by)" "$USER" "loan author recorded"
+LOAN_ID="$(json loans.0.id)"
+
+call PUT "$API/$TROT_ITEM" -H 'Content-Type: application/json' \
+	--data '{"loans":[{"direction":"lent","person":"Paul","start":"2026-11-01"},{"direction":"borrowed","person":"Léa","start":"2026-11-02"}]}'
+expect 400 "two active loans rejected"
+
+call GET "$API/export.csv"; expect 200 "csv export with loans"
+grep -qE '(Lent to|Prêté à) Paul' "$TMP/body" || fail "csv shows the loan"
+grep -q 'Wheels (mm): 120.5' "$TMP/body" || fail "csv shows the extra fields"
+
+ocs PUT "$OCS/items/$TROT_ITEM" -H 'Content-Type: application/json' \
+	--data "{\"baseRevision\":1,\"loans\":[{\"id\":\"$LOAN_ID\",\"direction\":\"lent\",\"person\":\"Paul\",\"start\":\"2026-11-01\",\"due\":\"2026-11-15\",\"returned\":\"2026-11-20\"}]}"
+expect 200 "OCS returns the loan"
+check "$(json ocs.data.loans.0.returned)" "2026-11-20" "return recorded"
+check "$(json ocs.data.extra.serviced)" "2026-04-01" "extra values kept on partial update"
+
+ocs POST "$OCS/categories" -H 'Content-Type: application/json' --data '{"name":"Luges"}'
+expect 201 "OCS category creation"
+LUGE_ID="$(json ocs.data.id)"
+
+call DELETE "$API/$TROT_ITEM"; expect 200 "delete loan item"
+call DELETE "$APP/admin/categories/$TROT_ID"; expect 200 "delete user category"
+call DELETE "$APP/admin/categories/$LUGE_ID"; expect 200 "delete OCS category"
+
 # ---------------------------------------------------------------- OCS API (mobile)
 ocs GET "$BASE/ocs/v2.php/cloud/capabilities"; expect 200 "capabilities"
 check "$(json ocs.data.capabilities.famstock.apiVersion)" "1" "famstock capability"

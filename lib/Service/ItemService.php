@@ -31,6 +31,7 @@ class ItemService {
 		private PhotoService $photos,
 		private ITimeFactory $time,
 		private IL10N $l,
+		private LoanService $loans,
 	) {
 	}
 
@@ -73,7 +74,7 @@ class ItemService {
 
 	/** @throws ValidationException */
 	public function create(array $data, string $userId): Item {
-		$clean = $this->validate($data, true);
+		$clean = $this->validate($data, true, null, $userId);
 		$item = new Item();
 		$this->apply($item, $clean);
 		$now = $this->time->getTime();
@@ -90,10 +91,10 @@ class ItemService {
 	 *                               current revision means a concurrent change
 	 * @throws ValidationException|NotFoundException|ConflictException
 	 */
-	public function update(int $id, array $data, ?int $baseRevision = null): Item {
+	public function update(int $id, array $data, ?int $baseRevision = null, string $userId = ''): Item {
 		$item = $this->find($id);
 		$this->checkRevision($item, $baseRevision);
-		$clean = $this->validate($data, false);
+		$clean = $this->validate($data, false, $item, $userId);
 		$this->apply($item, $clean);
 		return $this->touch($item);
 	}
@@ -127,10 +128,11 @@ class ItemService {
 	 * Validates and normalises user input.
 	 *
 	 * @param bool $full true on creation (required fields must be present)
+	 * @param Item|null $current item being updated (for its category and loans)
 	 * @return array<string,mixed> only the fields that were provided
 	 * @throws ValidationException
 	 */
-	public function validate(array $data, bool $full): array {
+	public function validate(array $data, bool $full, ?Item $current = null, string $userId = ''): array {
 		$errors = [];
 		$clean = [];
 
@@ -212,6 +214,90 @@ class ItemService {
 			}
 		}
 
+		if ($full || array_key_exists('extra', $data)) {
+			$category = $clean['category'] ?? $current?->getCategory() ?? '';
+			try {
+				$clean['extraMap'] = $this->validateExtra($data['extra'] ?? null, $category);
+			} catch (ValidationException $e) {
+				$errors += $e->getErrors();
+			}
+		}
+
+		if (array_key_exists('loans', $data)) {
+			try {
+				$clean['loanList'] = $this->loans->validate($data['loans'], $current?->getLoanList() ?? [], $userId);
+			} catch (ValidationException $e) {
+				$errors += $e->getErrors();
+			}
+		}
+
+		if ($errors !== []) {
+			throw new ValidationException($errors);
+		}
+		return $clean;
+	}
+
+	/**
+	 * Values of the category's extra fields, normalised to strings:
+	 * number "12.5", date "YYYY-MM-DD", yes/no "1" (absent = no).
+	 * Values of fields the category no longer has are kept as they are.
+	 *
+	 * @return array<string,string>
+	 * @throws ValidationException
+	 */
+	public function validateExtra(mixed $input, string $category): array {
+		if ($input === null || $input === '' || $input === []) {
+			return [];
+		}
+		if (!is_array($input) || count($input) > 50) {
+			throw new ValidationException(['extra' => $this->l->t('Invalid value.')]);
+		}
+		$types = [];
+		foreach ($this->categories->fieldsOf($category) as $field) {
+			$types[$field['key']] = $field['type'];
+		}
+		$clean = [];
+		$errors = [];
+		foreach ($input as $key => $value) {
+			$key = (string)$key;
+			if (!preg_match('/^[a-z0-9_]{1,40}$/', $key)) {
+				continue;
+			}
+			if (is_bool($value)) {
+				$value = $value ? '1' : '';
+			}
+			if (!is_scalar($value) && $value !== null) {
+				$errors['extra.' . $key] = $this->l->t('Invalid value.');
+				continue;
+			}
+			$value = trim((string)$value);
+			switch ($types[$key] ?? 'text') {
+				case 'number':
+					$value = str_replace(',', '.', $value);
+					if ($value !== '' && !is_numeric($value)) {
+						$errors['extra.' . $key] = $this->l->t('A number is expected.');
+						continue 2;
+					}
+					break;
+				case 'date':
+					if ($value !== '' && !self::isValidDate($value)) {
+						$errors['extra.' . $key] = $this->l->t('Invalid date (YYYY-MM-DD).');
+						continue 2;
+					}
+					break;
+				case 'bool':
+					$value = in_array(strtolower($value), ['1', 'true', 'yes', 'on'], true) ? '1' : '';
+					break;
+				default:
+					if (mb_strlen($value) > 500) {
+						$errors['extra.' . $key] = $this->l->t('At most %d characters.', [500]);
+						continue 2;
+					}
+			}
+			if ($value !== '') {
+				$clean[$key] = $value;
+			}
+		}
 		if ($errors !== []) {
 			throw new ValidationException($errors);
 		}
@@ -231,7 +317,7 @@ class ItemService {
 		return $this->mapper->update($item);
 	}
 
-	private static function isValidDate(string $date): bool {
+	public static function isValidDate(string $date): bool {
 		if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m)) {
 			return false;
 		}
@@ -240,7 +326,11 @@ class ItemService {
 
 	private function apply(Item $item, array $clean): void {
 		foreach ($clean as $field => $value) {
-			$item->{'set' . ucfirst($field)}($value);
+			match ($field) {
+				'extraMap' => $item->setExtraMap($value),
+				'loanList' => $item->setLoanList($value),
+				default => $item->{'set' . ucfirst($field)}($value),
+			};
 		}
 	}
 }

@@ -124,4 +124,63 @@ class CategoryServiceTest extends TestCase {
 		$this->assertTrue($this->service->exists('ski'));
 		$this->assertFalse($this->service->exists('boat'));
 	}
+
+	public function testFieldsGetStableKeys(): void {
+		$fields = $this->service->validateFields([
+			['label' => 'Frame number', 'type' => 'text'],
+			['label' => 'Wheel size', 'type' => 'number'],
+			['label' => 'Frame number', 'type' => 'date'],
+			['label' => '🛼', 'type' => 'bool'],
+		]);
+		$this->assertSame(['frame_number', 'wheel_size', 'frame_number_2', 'field'], array_column($fields, 'key'));
+		$this->assertSame('number', $fields[1]['type']);
+	}
+
+	public function testExistingKeysAreKeptOnRename(): void {
+		$current = [['key' => 'frame_number', 'label' => 'Frame number', 'type' => 'text']];
+		$fields = $this->service->validateFields([
+			['key' => 'invented', 'label' => 'Other', 'type' => 'text'],
+			['key' => 'frame_number', 'label' => 'Serial number', 'type' => 'text'],
+		], $current);
+		$this->assertSame(['other', 'frame_number'], array_column($fields, 'key'));
+		$this->assertSame('Serial number', $fields[1]['label']);
+	}
+
+	public function testRemovedFieldAddedBackGetsItsKey(): void {
+		$current = [['key' => 'frame_number', 'label' => 'Frame number', 'type' => 'text']];
+		$fields = $this->service->validateFields([['label' => 'Frame Number', 'type' => 'text']], $current);
+		$this->assertSame('frame_number', $fields[0]['key']);
+		$fields = $this->service->validateFields([['label' => 'Frame number!', 'type' => 'text'], ['key' => 'frame_number', 'label' => 'Old', 'type' => 'text']], $current);
+		$this->assertSame(['frame_number_2', 'frame_number'], array_column($fields, 'key'));
+	}
+
+	public static function invalidFieldsProvider(): array {
+		return [
+			'not a list' => [['label' => 'x']],
+			'no label' => [[['label' => ' ', 'type' => 'text']]],
+			'unknown type' => [[['label' => 'x', 'type' => 'colour']]],
+			'too many' => [array_fill(0, 31, ['label' => 'x', 'type' => 'text'])],
+		];
+	}
+
+	/** @dataProvider invalidFieldsProvider */
+	public function testInvalidFieldsAreRejected(mixed $input): void {
+		$this->expectException(ValidationException::class);
+		$this->service->validateFields($input);
+	}
+
+	public function testFieldsOfACategory(): void {
+		$this->stored[1]->setFieldList([['key' => 'frame', 'label' => 'Frame', 'type' => 'text']]);
+		$this->assertSame('frame', $this->service->fieldsOf('bike')[0]['key']);
+		$this->assertSame([], $this->service->fieldsOf('ski'));
+		$this->assertSame([], $this->service->fieldsOf('unknown'));
+	}
+
+	public function testCreateWithFields(): void {
+		$this->mapper->method('insert')->willReturnArgument(0);
+		$category = $this->service->create(['name' => 'Rollers', 'fields' => [['label' => 'Wheels', 'type' => 'number']]]);
+		$this->assertSame([['key' => 'wheels', 'label' => 'Wheels', 'type' => 'number']], $category->getFieldList());
+		$json = json_decode((string)json_encode($category), true);
+		$this->assertSame('wheels', $json['fields'][0]['key']);
+	}
 }

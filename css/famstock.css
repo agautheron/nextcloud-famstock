@@ -492,3 +492,176 @@
 		margin: 10mm;
 	}
 }
+
+/* ---------- 1.2: extra fields, loans, user categories ---------- */
+.famstock-form {
+	flex-wrap: wrap;
+}
+
+.famstock-form > .famstock-extra,
+.famstock-form > .famstock-loans,
+.famstock-form > small.error {
+	flex: 1 1 100%;
+}
+
+.famstock-extra:empty {
+	display: none;
+}
+
+.famstock-field.famstock-check {
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	align-items: center;
+	gap: 8px;
+	align-self: end;
+	min-height: 36px;
+}
+
+.famstock-field.famstock-check > input[type=checkbox] {
+	width: auto;
+	min-height: 0;
+	height: 18px;
+	flex: 0 0 18px;
+	margin: 0;
+}
+
+.famstock-field.famstock-check > span {
+	font-size: inherit;
+	color: inherit;
+}
+
+.famstock-form > small.error {
+	color: var(--color-error-text, var(--color-error));
+}
+
+.famstock-loans {
+	border-top: 1px solid var(--color-border);
+	padding-top: 8px;
+}
+
+.famstock-loans h4 {
+	margin: 0 0 6px;
+	font-weight: bold;
+}
+
+.famstock-loans .loan-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 4px 0;
+}
+
+.famstock-loans .loan-actions label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.loan-active {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px 12px;
+	border-radius: var(--border-radius-large, 10px);
+	background: var(--color-primary-element-light, #e6f0fa);
+}
+
+.loan-active.overdue {
+	background: var(--color-main-background);
+	border: 2px solid var(--color-error, #c62828);
+}
+
+.loan-active.overdue > span:first-of-type {
+	color: var(--color-error-text, var(--color-error, #c62828));
+	font-weight: bold;
+}
+
+.loan-form {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 4px 12px;
+	padding: 8px 12px;
+	border-radius: var(--border-radius-large, 10px);
+	background: var(--color-background-dark);
+}
+
+.loan-form .loan-actions,
+.loan-form .error {
+	grid-column: 1 / -1;
+}
+
+.loan-history ul {
+	margin: 4px 0 0 18px;
+	list-style: disc;
+}
+
+.famstock-card .loan {
+	font-size: 12px;
+	margin-top: 4px;
+	padding: 2px 8px;
+	border-radius: 10px;
+	align-self: flex-start;
+	background: var(--color-primary-element-light, #e6f0fa);
+	color: var(--color-main-text);
+}
+
+.famstock-card .loan.borrowed {
+	background: #ede7f6;
+	color: #311b92;
+}
+
+.famstock-card .loan.overdue {
+	background: #c62828;
+	color: #fff;
+}
+
+.famstock-card .loan.returned {
+	background: var(--color-background-dark);
+	color: var(--color-text-maxcontrast);
+}
+
+.famstock-tab-add {
+	padding: 0 14px !important;
+	font-weight: bold;
+}
+
+.famstock-fields-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 4px 0;
+}
+
+.famstock-fields-editor .row {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+}
+
+.famstock-fields-editor .row input {
+	flex: 2 1 10em;
+	min-width: 0;
+	width: auto;
+}
+
+.famstock-fields-editor .row select {
+	flex: 1 1 8em;
+	min-width: 0;
+	width: auto;
+}
+
+.famstock-fields-editor .row button {
+	flex: 0 0 auto;
+}
+
+.famstock-error {
+	color: var(--color-error-text, var(--color-error));
+}
+
+@media (max-width: 700px) {
+	.loan-form {
+		grid-template-columns: 1fr;
+	}
+}
