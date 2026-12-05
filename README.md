@@ -1,11 +1,14 @@
 # FamStock — inventaire familial pour Nextcloud
 
-Application Nextcloud simple pour gérer le stock d'équipement de la famille :
+Application Nextcloud simple pour gérer le stock d'équipement de la famille. Catégories par défaut :
 
 - 👟 **Chaussures**
 - 🚲 **Vélos**
 - 🎿 **Skis de descente**
 - 🥾 **Chaussures de ski**
+
+Les administrateurs peuvent en ajouter d'autres (rollers, casques, combinaisons…) dans
+*Paramètres d'administration → FamStock*.
 
 Pour chaque article : nom / modèle, marque, **propriétaire** (membre de la famille), **taille / pointure**
 (libellé adapté à la catégorie), **quantité**, **emplacement** (garage, cave…), **état** (neuf, bon, usé,
@@ -14,11 +17,18 @@ très usé, à donner / vendre), **date et prix d'achat**, notes et **une photo*
 L'interface est pensée pour le téléphone : on prend la photo directement avec l'appareil, la quantité se
 règle avec des boutons −/+, et les propriétaires, marques et emplacements déjà saisis sont proposés
 automatiquement. Onglets par catégorie, recherche, filtres par propriétaire et par état, **export CSV**
-(compatible Excel / LibreOffice).
+(compatible Excel / LibreOffice), **étiquettes QR** à imprimer et coller sur les skis ou les boîtes à
+chaussures : les scanner ouvre directement la fiche de l'article.
+
+Interface en **anglais et en français** (selon la langue de l'utilisateur). Une application Android
+(hors ligne, plusieurs comptes, scan des étiquettes) est disponible dans
+[nextcloud-famstock-android](https://github.com/agautheron/nextcloud-famstock-android).
 
 ![FamStock](docs/screenshot.png)
 
 <img src="docs/screenshot-mobile.png" alt="FamStock sur mobile" width="280">
+
+![Administration des catégories](docs/screenshot-admin.png)
 
 Compatible **Nextcloud 28 à 35**, PHP 8.1+ (selon ce qu'accepte votre version de Nextcloud).
 
@@ -35,19 +45,23 @@ L'application apparaît ensuite dans la barre du haut de Nextcloud.
 
 Pour mettre à jour : `git pull` dans le dossier `apps/famstock`, puis `occ upgrade` si la version a changé.
 
-## Qui voit l'inventaire ?
+## Administration
 
-L'inventaire est **commun** : tous les utilisateurs voient et modifient les mêmes articles.
-Pour le réserver à un groupe (par exemple « famille ») :
+*Paramètres d'administration → FamStock* (ou le bouton ⚙️ dans l'app pour un administrateur) :
+
+- **Catégories** : nom, icône (emoji), libellé de la taille (« Pointure EU », « Longueur (cm) »…) et
+  exemple, ordre des onglets. Une catégorie ne peut être supprimée que si elle est vide. Les
+  catégories par défaut sont créées à l'installation dans la langue du serveur (`default_language`).
+- **Qui voit l'inventaire ?** L'inventaire est **commun** : tous les utilisateurs voient et modifient
+  les mêmes articles. On peut le réserver à un groupe (par exemple « famille ») ; les administrateurs
+  gardent toujours l'accès.
+
+En ligne de commande, l'équivalent du groupe autorisé :
 
 ```bash
-sudo -u www-data php occ group:add famille
-sudo -u www-data php occ group:adduser famille lea
 sudo -u www-data php occ config:app:set famstock allowed_group --value=famille
+sudo -u www-data php occ config:app:delete famstock allowed_group   # retirer la restriction
 ```
-
-Les administrateurs gardent toujours l'accès. Pour supprimer la restriction :
-`occ config:app:delete famstock allowed_group`.
 
 ## Photos
 
@@ -57,20 +71,38 @@ l'application (`appdata_*/famstock/photos`), pas dans les fichiers des utilisate
 Formats acceptés : JPEG, PNG, WebP, GIF (les photos HEIC d'iPhone sont converties en JPEG par Safari
 lors de l'envoi).
 
-## API REST
+## API
 
-Toutes les routes sont sous `/index.php/apps/famstock/api/items` (session Nextcloud + jeton CSRF,
-ou authentification basique avec l'en-tête `OCS-APIRequest: true` sur les versions récentes de Nextcloud).
+### API OCS (applications mobiles, scripts)
+
+Base : `/ocs/v2.php/apps/famstock/api/v1`, authentification basique (de préférence un
+**mot de passe d'application**), en-têtes `OCS-APIRequest: true` et `Accept: application/json`.
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| GET | `/api/items?category=ski` | liste (filtre optionnel `shoes`, `bike`, `ski`, `ski_boots`) |
-| POST | `/api/items` | création (JSON) |
-| GET / PUT / DELETE | `/api/items/{id}` | lecture, modification partielle, suppression |
-| POST | `/api/items/{id}/photo` | envoi de photo (`multipart/form-data`, champ `photo`) |
-| GET | `/api/items/{id}/photo?size=thumb` | photo (`full` ou `thumb`) |
-| DELETE | `/api/items/{id}/photo` | suppression de la photo |
-| GET | `/api/items/export.csv` | export CSV |
+| GET | `/categories` | catégories (clé, nom, icône, libellé de taille) |
+| GET | `/items?since=<serverTime>` | synchro : `items`, `deleted` (ids supprimés), `categories`, `serverTime`, `full` |
+| POST | `/items` | création (JSON) |
+| GET / PUT / DELETE | `/items/{id}` | lecture, modification partielle, suppression |
+| POST / GET / DELETE | `/items/{id}/photo` | photo (`multipart/form-data`, champ `photo` ; `?size=thumb`) |
+
+**Synchro hors ligne** : sans `since`, tout est renvoyé (`full: true`). Le client garde `serverTime`
+et le renvoie comme `since` la fois suivante pour ne recevoir que les changements et les suppressions.
+Chaque article a une `revision` ; en envoyant `baseRevision` (corps JSON pour PUT, paramètre pour
+DELETE), le serveur répond **409** avec `current` (la version actuelle) si l'article a été modifié
+entre-temps. La capability `famstock` (`/ocs/v2.php/cloud/capabilities`) indique que l'app est
+installée, la version de l'API et si l'utilisateur y a accès.
+
+```bash
+curl -u lea:MOT-DE-PASSE-APP -H 'OCS-APIRequest: true' -H 'Accept: application/json' \
+  https://cloud.example.org/ocs/v2.php/apps/famstock/api/v1/items
+```
+
+### API web
+
+Utilisée par l'interface (session Nextcloud + jeton CSRF) sous `/index.php/apps/famstock/api/items`,
+mêmes routes que ci-dessus, plus `GET /api/items/export.csv`. Gestion des catégories (administrateurs) :
+`/index.php/apps/famstock/admin/categories`.
 
 ## Développement
 
@@ -85,7 +117,18 @@ tests/Integration/api-smoke.sh http://localhost:8080 admin admin
 ```
 
 Structure : `lib/` (PHP : contrôleurs, services, base de données), `js/famstock.js` (interface,
-JavaScript sans dépendance), `css/famstock.css`, `templates/`, `appinfo/`.
+JavaScript sans dépendance) et `js/famstock-admin.js` (page d'administration), `css/`, `templates/`,
+`appinfo/`, `l10n/` (traductions générées).
+
+### Traductions
+
+Les textes sont écrits en anglais dans le code (`$l->t()` en PHP, `t()` en JavaScript) ; les
+traductions françaises sont dans `tools/l10n_fr.py`. Après avoir modifié un texte :
+
+```bash
+python3 tools/l10n.py           # régénère l10n/fr.json et l10n/fr.js
+python3 tools/l10n.py --check   # (CI) échoue si une chaîne n'est pas traduite
+```
 
 ## Intégration continue
 
@@ -106,6 +149,31 @@ JavaScript sans dépendance), `css/famstock.css`, `templates/`, `appinfo/`.
 
 Pour exiger une CI verte avant fusion, rendez le check **« All required checks »** obligatoire dans
 *Settings → Branches* du dépôt.
+
+## Publication sur le store Nextcloud
+
+Pousser un tag `vX.Y.Z` correspondant à `<version>` de `appinfo/info.xml` déclenche
+`.github/workflows/release.yml` : archive `famstock.tar.gz` (`tools/package.sh`), release GitHub
+avec les notes de `CHANGELOG.md`, puis signature et publication sur
+[apps.nextcloud.com](https://apps.nextcloud.com).
+
+Étapes à faire **une seule fois** (elles demandent votre compte) :
+
+1. Rendre le dépôt GitHub **public** (le store télécharge l'archive depuis la release).
+2. Générer la clé et la demande de certificat :
+   ```bash
+   openssl req -nodes -newkey rsa:4096 -keyout famstock.key -out famstock.csr -subj "/CN=famstock"
+   ```
+   puis ouvrir une pull request avec `famstock.csr` sur
+   [nextcloud/app-certificate-requests](https://github.com/nextcloud/app-certificate-requests).
+3. Une fois le certificat `famstock.crt` reçu, **enregistrer l'app** sur
+   [apps.nextcloud.com/developer/apps/new](https://apps.nextcloud.com/developer/apps/new) (certificat +
+   signature de l'identifiant : `echo -n "famstock" | openssl dgst -sha512 -sign famstock.key | openssl base64`).
+4. Dans *Settings → Secrets and variables → Actions* du dépôt, ajouter `APP_PRIVATE_KEY` (contenu de
+   `famstock.key`) et `APPSTORE_TOKEN` (jeton API de votre compte apps.nextcloud.com).
+5. Publier : mettre à jour `CHANGELOG.md`, puis `git tag v1.1.0 && git push origin v1.1.0`.
+
+Ne commitez jamais `famstock.key`.
 
 ## Licence
 
