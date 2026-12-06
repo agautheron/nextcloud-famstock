@@ -109,7 +109,7 @@ class ImportService {
 	/**
 	 * Checks the rows (dry run) or creates the items of the valid ones.
 	 *
-	 * @param list<list<string>> $rows data rows, without the header
+	 * @param list<array<array-key,mixed>> $rows data rows, without the header (as sent by the browser)
 	 * @param list<string> $mapping field of each column
 	 * @param int $firstLine line number of the first row in the file (for messages)
 	 * @return array{created: int, skipped: int, rows: list<array{line: int, item: array<string,mixed>, errors: array<string,string>, warnings: list<string>}>}
@@ -126,8 +126,8 @@ class ImportService {
 		$results = [];
 		$created = 0;
 		$skipped = 0;
-		foreach (array_values($rows) as $index => $row) {
-			$row = array_map(static fn ($cell) => is_scalar($cell) ? trim((string)$cell) : '', is_array($row) ? array_values($row) : []);
+		foreach ($rows as $index => $row) {
+			$row = array_map(static fn ($cell) => is_scalar($cell) ? trim((string)$cell) : '', array_values($row));
 			if (implode('', $row) === '') {
 				continue;
 			}
