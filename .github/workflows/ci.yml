@@ -181,13 +181,13 @@ jobs:
         run: |
           if [ "$OUTCOME" = "success" ]; then
             TITLE="Nextcloud $VERSION : les tests passent, augmenter max-version"
-            BODY="Nextcloud $VERSION est disponible et FamStock fonctionne dessus (tests d'intégration OK).
+            BODY="Nextcloud $VERSION est disponible et Stock fonctionne dessus (tests d'intégration OK).
 
           Il suffit de passer \`max-version\` à $VERSION dans \`appinfo/info.xml\`.
 
           Exécution : $RUN_URL"
           else
-            TITLE="Nextcloud $VERSION : FamStock est incompatible"
+            TITLE="Nextcloud $VERSION : Stock est incompatible"
             BODY="Les tests d'intégration échouent sur Nextcloud $VERSION.
 
           Exécution : $RUN_URL"

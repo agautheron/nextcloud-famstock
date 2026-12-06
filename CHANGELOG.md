@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to FamStock. Format: [Keep a Changelog](https://keepachangelog.com/).
+All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.com/).
 
 ## [1.2.0] - 2026-12-07
 
@@ -17,11 +17,13 @@ All notable changes to FamStock. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 - Dates are shown in the Nextcloud language rather than the browser's.
+- The app is now called **Stock** (it was FamStock). Its identifier stays `famstock`: data,
+  URLs and the API are unchanged.
 
 ## [1.1.0] - 2026-12-06
 
 ### Added
-- Categories are managed by administrators in *Administration settings → FamStock*: add, rename,
+- Categories are managed by administrators in *Administration settings → Stock*: add, rename,
   icon, size label and hint, order; a category can only be deleted when empty.
 - The allowed group can be chosen in the administration settings.
 - OCS API (`/ocs/v2.php/apps/famstock/api/v1`) for mobile clients: incremental sync with deletions,

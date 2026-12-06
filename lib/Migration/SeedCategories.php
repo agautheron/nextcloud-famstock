@@ -19,7 +19,7 @@ class SeedCategories implements IRepairStep {
 	}
 
 	public function getName(): string {
-		return 'Create the default FamStock categories';
+		return 'Create the default Stock categories';
 	}
 
 	public function run(IOutput $output): void {

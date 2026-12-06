@@ -2,8 +2,8 @@
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>famstock</id>
-	<name>FamStock</name>
-	<name lang="fr">FamStock</name>
+	<name>Stock</name>
+	<name lang="fr">Stock</name>
 	<summary>Family inventory of shoes, bikes, skis and other gear</summary>
 	<summary lang="fr">Inventaire familial : chaussures, vélos, skis et autres équipements</summary>
 	<description><![CDATA[Keep track of your family's gear: who owns what, which size, where it is stored and what can be handed down.
@@ -15,7 +15,7 @@
 - Mobile-friendly: take the picture with your phone, +/- quantity buttons, suggestions for owners, brands and locations
 - **QR labels** to print and stick on boxes or skis: scanning one opens the item
 - Search, filters, **CSV export**
-- **OCS API** with offline sync support, used by the [FamStock Android app](https://github.com/agautheron/nextcloud-famstock-android) (available on F-Droid)
+- **OCS API** with offline sync support, used by the [Nextcloud Stock Android app](https://github.com/agautheron/nextcloud-famstock-android) (available on F-Droid)
 
 No build step, no external service: pictures are stored in Nextcloud's app data.]]></description>
 	<description lang="fr"><![CDATA[Suivez l'équipement de la famille : à qui appartient quoi, quelle taille, où c'est rangé et ce qui peut être transmis.
@@ -27,7 +27,7 @@ No build step, no external service: pictures are stored in Nextcloud's app data.
 - Pensé pour le téléphone : photo prise directement, boutons +/- pour la quantité, suggestions des propriétaires, marques et emplacements
 - **Étiquettes QR** à imprimer et coller sur les boîtes ou les skis : les scanner ouvre la fiche
 - Recherche, filtres, **export CSV**
-- **API OCS** avec synchronisation hors ligne, utilisée par l'[application Android FamStock](https://github.com/agautheron/nextcloud-famstock-android) (disponible sur F-Droid)]]></description>
+- **API OCS** avec synchronisation hors ligne, utilisée par l'[application Android Nextcloud Stock](https://github.com/agautheron/nextcloud-famstock-android) (disponible sur F-Droid)]]></description>
 	<version>1.2.0</version>
 	<licence>agpl</licence>
 	<author>Arthur Gautheron</author>
@@ -62,7 +62,7 @@ No build step, no external service: pictures are stored in Nextcloud's app data.
 	</settings>
 	<navigations>
 		<navigation>
-			<name>FamStock</name>
+			<name>Stock</name>
 			<route>famstock.page.index</route>
 			<icon>app.svg</icon>
 		</navigation>

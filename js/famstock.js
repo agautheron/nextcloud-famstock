@@ -1,5 +1,5 @@
 /**
- * FamStock - family inventory (shoes, bikes, skis, ski boots and more).
+ * Stock - family inventory (shoes, bikes, skis, ski boots and more).
  * Vanilla JS, no build step. Strings go through Nextcloud's t() so they are
  * translated with the files in l10n/.
  */

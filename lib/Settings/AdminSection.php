@@ -21,7 +21,7 @@ class AdminSection implements IIconSection {
 	}
 
 	public function getName(): string {
-		return $this->l->t('FamStock');
+		return $this->l->t('Stock');
 	}
 
 	public function getPriority(): int {

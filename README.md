@@ -1,4 +1,4 @@
-# FamStock — inventaire familial pour Nextcloud
+# Stock — inventaire familial pour Nextcloud
 
 Application Nextcloud simple pour gérer le stock d'équipement de la famille. Catégories par défaut :
 
@@ -9,7 +9,7 @@ Application Nextcloud simple pour gérer le stock d'équipement de la famille. C
 
 Chaque membre de la famille peut en **ajouter d'autres** (rollers, trottinettes, casques…) avec le
 bouton **+** des onglets, depuis le web ou l'application Android. Renommer, réordonner ou supprimer une
-catégorie reste réservé aux administrateurs (*Paramètres d'administration → FamStock*).
+catégorie reste réservé aux administrateurs (*Paramètres d'administration → Stock*).
 
 Pour chaque article : nom / modèle, marque, **propriétaire** (membre de la famille), **taille / pointure**
 (libellé adapté à la catégorie), **quantité**, **emplacement** (garage, cave…), **état** (neuf, bon, usé,
@@ -33,16 +33,19 @@ automatiquement. Onglets par catégorie, recherche, filtres par propriétaire et
 chaussures : les scanner ouvre directement la fiche de l'article.
 
 Interface en **anglais et en français** (selon la langue de l'utilisateur). Une application Android
-(hors ligne, plusieurs comptes, scan des étiquettes) est disponible dans
+(**Nextcloud Stock** : hors ligne, plusieurs comptes, scan des étiquettes) est disponible dans
 [nextcloud-famstock-android](https://github.com/agautheron/nextcloud-famstock-android).
 
-![FamStock](docs/screenshot.png)
+![Stock](docs/screenshot.png)
 
-<img src="docs/screenshot-mobile.png" alt="FamStock sur mobile" width="280">
+<img src="docs/screenshot-mobile.png" alt="Stock sur mobile" width="280">
 
 ![Champs supplémentaires et prêt en retard](docs/screenshot-loan.png)
 
 ![Administration des catégories](docs/screenshot-admin.png)
+
+L'app s'appelait auparavant *FamStock* ; son identifiant technique reste `famstock` (dossier
+`custom_apps/famstock`, commandes `occ app:enable famstock`, URL et API inchangées).
 
 Compatible **Nextcloud 28 à 35**, PHP 8.1+ (selon ce qu'accepte votre version de Nextcloud).
 
@@ -61,7 +64,7 @@ Pour mettre à jour : `git pull` dans le dossier `apps/famstock`, puis `occ upgr
 
 ## Administration
 
-*Paramètres d'administration → FamStock* (ou le bouton ⚙️ dans l'app pour un administrateur) :
+*Paramètres d'administration → Stock* (ou le bouton ⚙️ dans l'app pour un administrateur) :
 
 - **Catégories** : nom, icône (emoji), libellé de la taille (« Pointure EU », « Longueur (cm) »…) et
   exemple, ordre des onglets, **champs supplémentaires** (bouton *Champs*). Une catégorie ne peut être

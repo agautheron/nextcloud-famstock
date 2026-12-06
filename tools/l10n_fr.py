@@ -1,4 +1,4 @@
-"""French translations of FamStock (source of truth).
+"""French translations of Stock (source of truth).
 
 Run `python3 tools/l10n.py` to regenerate l10n/fr.json and l10n/fr.js and to
 check that every string of the code is translated.
@@ -34,7 +34,7 @@ FR = {
     "Error {code}": "Erreur {code}",
     "Everyone": "Tout le monde",
     "Export CSV": "Exporter CSV",
-    "FamStock": "FamStock",
+    "Stock": "Stock",
     "Family inventory": "Inventaire familial",
     "Good": "Bon état",
     "Icon": "Icône",

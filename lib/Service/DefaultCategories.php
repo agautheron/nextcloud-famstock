@@ -12,7 +12,7 @@ use OCP\L10N\IFactory;
 
 /**
  * Creates the four starter categories, named in the instance's default
- * language. Their slugs match the categories of FamStock 1.0.
+ * language. Their slugs match the categories of Stock 1.0.
  */
 class DefaultCategories {
 	public function __construct(

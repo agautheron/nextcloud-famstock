@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end test of FamStock against a running Nextcloud.
+# End-to-end test of Stock against a running Nextcloud.
 # Usage: tests/Integration/api-smoke.sh http://localhost:8080 admin admin
 # The user must be an administrator (category management is tested too).
 set -euo pipefail

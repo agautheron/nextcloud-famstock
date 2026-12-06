@@ -1,5 +1,5 @@
 /**
- * FamStock administration: categories and allowed group.
+ * Stock administration: categories and allowed group.
  * Every change is saved immediately.
  */
 (function () {

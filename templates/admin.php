@@ -5,7 +5,7 @@
 <div id="famstock-admin" class="section"
 	data-admin-base="<?php p($_['adminBase']); ?>"
 	data-group-url="<?php p($_['groupUrl']); ?>">
-	<h2><?php p($l->t('FamStock')); ?></h2>
+	<h2><?php p($l->t('Stock')); ?></h2>
 
 	<h3><?php p($l->t('Who can use the inventory')); ?></h3>
 	<p class="settings-hint"><?php p($l->t('The inventory is shared: everyone allowed sees and edits the same items. Administrators always have access.')); ?></p>
