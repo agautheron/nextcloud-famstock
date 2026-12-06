@@ -244,7 +244,7 @@ class ItemApiController extends Controller {
 
 	/**
 	 * @param array<string,string> $values
-	 * @param array<string,array{key: string, label: string, type: string}> $fields
+	 * @param array<string,array{key: string, label: string, type: string, options?: list<string>}> $fields
 	 */
 	private function extraText(array $values, array $fields): string {
 		$parts = [];
