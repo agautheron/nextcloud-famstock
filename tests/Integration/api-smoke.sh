@@ -181,11 +181,50 @@ call DELETE "$API/$TROT_ITEM"; expect 200 "delete loan item"
 call DELETE "$APP/admin/categories/$TROT_ID"; expect 200 "delete user category"
 call DELETE "$APP/admin/categories/$LUGE_ID"; expect 200 "delete OCS category"
 
+# ---------------------------------------------------------------- v1.3: choices, « Other », import
+call GET "$APP/api/categories"; expect 200 "categories for v1.3"
+OTHER_ID="$(php -r 'foreach (json_decode(file_get_contents("php://stdin"), true) as $c) { if ($c["key"] === "other") echo $c["id"]; }' < "$TMP/body")"
+[ -n "$OTHER_ID" ] || fail "the « Other » category exists"
+php -r 'foreach (json_decode(file_get_contents("php://stdin"), true) as $c) { if ($c["key"] === "other" && $c["protected"] === true) exit(0); } exit(1);' < "$TMP/body" \
+	|| fail "« Other » is protected"
+php -r 'foreach (json_decode(file_get_contents("php://stdin"), true) as $c) { if ($c["key"] === "shoes") { $f = array_column($c["fields"], null, "key"); exit(isset($f["type"]["options"], $f["season"]["options"]) && $f["type"]["type"] === "choice" ? 0 : 1); } } exit(1);' < "$TMP/body" \
+	|| fail "shoes have Type and Season choice lists"
+echo "ok - default categories of 1.3"
+
+call DELETE "$APP/admin/categories/$OTHER_ID"; expect 400 "« Other » cannot be deleted"
+
+call POST "$API" -H 'Content-Type: application/json' --data '{"category":"shoes","name":"Crampons","extra":{"type":"Ski"}}'
+expect 400 "value outside the choices rejected"
+grep -q 'extra.type' "$TMP/body" || fail "choice error reported per field"
+call POST "$API" -H 'Content-Type: application/json' --data '{"category":"shoes","name":"Baskets","extra":{"type":"sport"}}'
+expect 201 "choice value accepted"
+check "$(json extra.type)" "Sport" "choice value takes the option's spelling"
+call DELETE "$API/$(json id)"; expect 200 "delete choice item"
+
+printf '\xEF\xBB\xBFCatégorie;Nom;Propriétaire;État;Prix;Date d'"'"'achat\nChaussures;Import A;Zoé;Neuf;12,50;06/12/2025\nKayaks;Import B;;;;\n;;Personne;;;\nSkis;Import C;;cassé;;\n' > "$TMP/import.csv"
+call POST "$API/import/read" -F "file=@$TMP/import.csv;type=text/csv"
+expect 200 "import: read the file"
+check "$(json mapping)" '["category","name","owner","state","price","purchaseDate"]' "import: columns recognised"
+ROWS="$(json rows)"
+call POST "$API/import" -H 'Content-Type: application/json' --data "{\"rows\":$ROWS,\"mapping\":[\"category\",\"name\",\"owner\",\"state\",\"price\",\"purchaseDate\"],\"dryRun\":true}"
+expect 200 "import: dry run"
+check "$(json created)" "0" "dry run saves nothing"
+check "$(json skipped)" "2" "dry run reports the invalid lines"
+check "$(json rows.1.item.category)" "other" "unknown category goes to « Other »"
+check "$(json rows.0.item.price)" "12.5" "price converted"
+call POST "$API/import" -H 'Content-Type: application/json' --data "{\"rows\":$ROWS,\"mapping\":[\"category\",\"name\",\"owner\",\"state\",\"price\",\"purchaseDate\"],\"dryRun\":false}"
+expect 200 "import"
+check "$(json created)" "2" "valid lines imported"
+call GET "$API"; expect 200 "list after import"
+for id in $(php -r 'foreach (json_decode(file_get_contents("php://stdin"), true) as $i) { if (str_starts_with($i["name"], "Import ")) echo $i["id"], " "; }' < "$TMP/body"); do
+	call DELETE "$API/$id"; expect 200 "delete imported item $id"
+done
+
 # ---------------------------------------------------------------- OCS API (mobile)
 ocs GET "$BASE/ocs/v2.php/cloud/capabilities"; expect 200 "capabilities"
 check "$(json ocs.data.capabilities.famstock.apiVersion)" "1" "famstock capability"
 check "$(json ocs.data.capabilities.famstock.access)" "true" "capability says access granted"
-grep -q '"features":\["create-categories","fields","loans"\]' "$TMP/body" || fail "capability lists the features"
+grep -q '"features":\["create-categories","fields","loans","choice-fields"\]' "$TMP/body" || fail "capability lists the features"
 
 ocs GET "$OCS/items"; expect 200 "OCS full sync"
 check "$(json ocs.data.full)" "true" "full sync flagged"

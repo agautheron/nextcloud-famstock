@@ -9,26 +9,26 @@
 	<description><![CDATA[Keep track of your family's gear: who owns what, which size, where it is stored and what can be handed down.
 
 - **Shared inventory** for the whole family (optionally restricted to one group)
-- **Your own categories**: shoes, bikes, skis and ski boots out of the box; anyone can add more (rollers, helmets, coats…) with their own size label and **extra fields** (text, number, date, yes/no)
+- **Your own categories**: shoes, bikes, skis and ski boots out of the box; anyone can add more (rollers, helmets, coats…) with their own size label and **extra fields** (text, number, date, yes/no, list of choices)
 - For each item: owner, size, quantity, storage location, condition (new → to give away), purchase date and price, notes and **a photo**
 - **Loans**: what you lent and to whom, what you borrowed, due dates, history and **overdue reminders**
 - Mobile-friendly: take the picture with your phone, +/- quantity buttons, suggestions for owners, brands and locations
 - **QR labels** to print and stick on boxes or skis: scanning one opens the item
-- Search, filters, **CSV export**
+- Cards or a **sortable list**, search, filters, **CSV export** and **import from CSV, Excel or LibreOffice files**
 - **OCS API** with offline sync support, used by the [Nextcloud Stock Android app](https://github.com/agautheron/nextcloud-famstock-android) (available on F-Droid)
 
 No build step, no external service: pictures are stored in Nextcloud's app data.]]></description>
 	<description lang="fr"><![CDATA[Suivez l'équipement de la famille : à qui appartient quoi, quelle taille, où c'est rangé et ce qui peut être transmis.
 
 - **Inventaire commun** à toute la famille (réservable à un groupe)
-- **Vos propres catégories** : chaussures, vélos, skis et chaussures de ski par défaut ; chacun peut en ajouter (rollers, casques, manteaux…) avec son libellé de taille et des **champs supplémentaires** (texte, nombre, date, oui/non)
+- **Vos propres catégories** : chaussures, vélos, skis et chaussures de ski par défaut ; chacun peut en ajouter (rollers, casques, manteaux…) avec son libellé de taille et des **champs supplémentaires** (texte, nombre, date, oui/non, liste de choix)
 - Pour chaque article : propriétaire, taille, quantité, emplacement, état (neuf → à donner), date et prix d'achat, notes et **une photo**
 - **Prêts et emprunts** : ce qui est prêté et à qui, ce qui est emprunté, dates de retour, historique et **rappels de retard**
 - Pensé pour le téléphone : photo prise directement, boutons +/- pour la quantité, suggestions des propriétaires, marques et emplacements
 - **Étiquettes QR** à imprimer et coller sur les boîtes ou les skis : les scanner ouvre la fiche
-- Recherche, filtres, **export CSV**
+- Cartes ou **liste triable**, recherche, filtres, **export CSV** et **import de fichiers CSV, Excel ou LibreOffice**
 - **API OCS** avec synchronisation hors ligne, utilisée par l'[application Android Nextcloud Stock](https://github.com/agautheron/nextcloud-famstock-android) (disponible sur F-Droid)]]></description>
-	<version>1.2.0</version>
+	<version>1.3.0</version>
 	<licence>agpl</licence>
 	<author>Arthur Gautheron</author>
 	<namespace>FamStock</namespace>
@@ -40,6 +40,7 @@ No build step, no external service: pictures are stored in Nextcloud's app data.
 	<screenshot>https://raw.githubusercontent.com/agautheron/nextcloud-famstock/main/docs/screenshot.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/agautheron/nextcloud-famstock/main/docs/screenshot-mobile.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/agautheron/nextcloud-famstock/main/docs/screenshot-loan.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/agautheron/nextcloud-famstock/main/docs/screenshot-list.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/agautheron/nextcloud-famstock/main/docs/screenshot-admin.png</screenshot>
 	<dependencies>
 		<php min-version="8.1"/>

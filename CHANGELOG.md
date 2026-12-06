@@ -2,6 +2,22 @@
 
 All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.0] - 2026-12-08
+
+### Added
+- List view: a compact table next to the cards, sortable by name, owner, size, category, location,
+  condition, purchase date, price or last change, ascending or descending; the choice is remembered
+  on the device.
+- New extra field type **list of choices**; in a category tab each list becomes a filter.
+- Shoes get a **Type** (Sport, City, Hiking, Beach) and a **Season** (Summer, Winter, Mid-season,
+  All seasons), also added on upgrade when the shoes category has no field with these keys.
+- **Other** category, created on install and upgrade: it can be renamed but not deleted, and it
+  receives imported items whose category is unknown.
+- Import from a CSV, XLSX or ODS file, with automatic column mapping (French or English headers,
+  same as the export), a per-line preview of errors, and conversion of dates, prices and conditions.
+  Import always adds new items.
+- The capability and the sync answer list the `choice-fields` feature.
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

@@ -7,8 +7,11 @@ namespace OCA\FamStock\Controller;
 use OCA\FamStock\AppInfo\Application;
 use OCA\FamStock\Service\AccessService;
 use OCA\FamStock\Service\CategoryService;
+use OCA\FamStock\Service\ImportService;
 use OCA\FamStock\Service\ItemService;
 use OCA\FamStock\Service\PhotoService;
+use OCA\FamStock\Service\SpreadsheetReader;
+use OCA\FamStock\Service\ValidationException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -40,6 +43,8 @@ class ItemApiController extends Controller {
 		private CategoryService $categories,
 		private PhotoService $photos,
 		private AccessService $access,
+		private SpreadsheetReader $reader,
+		private ImportService $importer,
 		private IL10N $l,
 		private ?string $userId,
 	) {
@@ -173,6 +178,53 @@ class ItemApiController extends Controller {
 		fclose($out);
 
 		return new DataDownloadResponse($csv, 'famstock-' . date('Y-m-d') . '.csv', 'text/csv; charset=utf-8');
+	}
+
+	/**
+	 * Step 1 of an import: reads the uploaded `file` and suggests a field
+	 * for each column. Nothing is saved.
+	 */
+	#[NoAdminRequired]
+	public function importRead(): Response {
+		return $this->guarded(function () {
+			$file = $this->request->getUploadedFile('file');
+			if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+				|| !is_uploaded_file((string)$file['tmp_name'])) {
+				$code = is_array($file) ? (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+				throw new ValidationException(['file' => in_array($code, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+					? $this->l->t('The file is too large.')
+					: $this->l->t('No file received.')]);
+			}
+			$rows = $this->reader->read((string)$file['tmp_name'], (string)($file['name'] ?? ''));
+			if (count($rows) < 2) {
+				throw new ValidationException(['file' => $this->l->t('The file needs a header line and at least one item.')]);
+			}
+			$headers = array_shift($rows);
+			$width = max(array_map('count', [$headers, ...$rows]));
+			$headers = array_pad($headers, $width, '');
+			$truncated = count($rows) > ImportService::MAX_ITEMS;
+			return [
+				'headers' => $headers,
+				'rows' => array_slice($rows, 0, ImportService::MAX_ITEMS),
+				'truncated' => $truncated,
+				'mapping' => $this->importer->suggestMapping($headers),
+				'targets' => $this->importer->targets(),
+			];
+		});
+	}
+
+	/**
+	 * Step 2: checks the rows with the chosen mapping (dryRun) or adds
+	 * the valid ones as new items.
+	 */
+	#[NoAdminRequired]
+	public function import(array $rows = [], array $mapping = [], bool $dryRun = true): Response {
+		return $this->guarded(fn () => $this->importer->import(
+			array_values(array_filter($rows, 'is_array')),
+			array_map(static fn ($target) => is_string($target) ? $target : '', array_values($mapping)),
+			(string)$this->userId,
+			$dryRun,
+		));
 	}
 
 	/** @param list<array<string,mixed>> $loans */

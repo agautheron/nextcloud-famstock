@@ -217,7 +217,7 @@ class ItemService {
 		if ($full || array_key_exists('extra', $data)) {
 			$category = $clean['category'] ?? $current?->getCategory() ?? '';
 			try {
-				$clean['extraMap'] = $this->validateExtra($data['extra'] ?? null, $category);
+				$clean['extraMap'] = $this->validateExtra($data['extra'] ?? null, $category, $current?->getExtraMap() ?? []);
 			} catch (ValidationException $e) {
 				$errors += $e->getErrors();
 			}
@@ -241,11 +241,14 @@ class ItemService {
 	 * Values of the category's extra fields, normalised to strings:
 	 * number "12.5", date "YYYY-MM-DD", yes/no "1" (absent = no).
 	 * Values of fields the category no longer has are kept as they are.
+	 * A list of choices takes one of its options (any letter case), or keeps
+	 * the stored value if that option was removed since.
 	 *
+	 * @param array<string,string> $current values stored on the item
 	 * @return array<string,string>
 	 * @throws ValidationException
 	 */
-	public function validateExtra(mixed $input, string $category): array {
+	public function validateExtra(mixed $input, string $category, array $current = []): array {
 		if ($input === null || $input === '' || $input === []) {
 			return [];
 		}
@@ -253,8 +256,10 @@ class ItemService {
 			throw new ValidationException(['extra' => $this->l->t('Invalid value.')]);
 		}
 		$types = [];
+		$options = [];
 		foreach ($this->categories->fieldsOf($category) as $field) {
 			$types[$field['key']] = $field['type'];
+			$options[$field['key']] = $field['options'] ?? [];
 		}
 		$clean = [];
 		$errors = [];
@@ -288,6 +293,17 @@ class ItemService {
 				case 'bool':
 					$value = in_array(strtolower($value), ['1', 'true', 'yes', 'on'], true) ? '1' : '';
 					break;
+				case 'choice':
+					if ($value === '' || $value === ($current[$key] ?? null)) {
+						break;
+					}
+					$match = self::matchOption($value, $options[$key] ?? []);
+					if ($match === null) {
+						$errors['extra.' . $key] = $this->l->t('Choose one of: %s.', [implode(', ', $options[$key] ?? [])]);
+						continue 2;
+					}
+					$value = $match;
+					break;
 				default:
 					if (mb_strlen($value) > 500) {
 						$errors['extra.' . $key] = $this->l->t('At most %d characters.', [500]);
@@ -302,6 +318,29 @@ class ItemService {
 			throw new ValidationException($errors);
 		}
 		return $clean;
+	}
+
+	/**
+	 * The option matching [value], ignoring letter case and accents.
+	 *
+	 * @param list<string> $options
+	 */
+	public static function matchOption(string $value, array $options): ?string {
+		$wanted = self::looseText($value);
+		foreach ($options as $option) {
+			if (self::looseText($option) === $wanted) {
+				return $option;
+			}
+		}
+		return null;
+	}
+
+	/** "Été " -> "ete": compares labels typed by hand or coming from a spreadsheet. */
+	public static function looseText(string $text): string {
+		$text = mb_strtolower(trim($text));
+		$ascii = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text) : false;
+		$text = is_string($ascii) && $ascii !== '' ? $ascii : $text;
+		return trim((string)preg_replace('/[^a-z0-9]+/', ' ', $text));
 	}
 
 	/** @throws ConflictException */

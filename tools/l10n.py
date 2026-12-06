@@ -16,6 +16,7 @@ from l10n_fr import FR, PLURALS, PLURAL_FORM  # noqa: E402
 PHP_T = re.compile(r"\$(?:this->)?l->t\(\s*'((?:[^'\\]|\\.)*)'")
 PHP_N = re.compile(r"\$(?:this->)?l->n\(\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'")
 JS_T = re.compile(r"\bt\(\s*'((?:[^'\\]|\\.)*)'")
+JS_N = re.compile(r"\bn\(\s*'famstock',\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'")
 
 
 def extract():
@@ -25,7 +26,9 @@ def extract():
         singles |= {m.group(1).replace("\\'", "'") for m in PHP_T.finditer(src)}
         plurals |= {(a.replace("\\'", "'"), b.replace("\\'", "'")) for a, b in PHP_N.findall(src)}
     for f in ROOT.glob("js/*.js"):
-        singles |= {m.group(1).replace("\\'", "'") for m in JS_T.finditer(f.read_text())}
+        src = f.read_text()
+        singles |= {m.group(1).replace("\\'", "'") for m in JS_T.finditer(src)}
+        plurals |= {(a.replace("\\'", "'"), b.replace("\\'", "'")) for a, b in JS_N.findall(src)}
     return singles, plurals
 
 

@@ -16,6 +16,8 @@ return [
 		['name' => 'item_api#index', 'url' => '/api/items', 'verb' => 'GET'],
 		['name' => 'item_api#create', 'url' => '/api/items', 'verb' => 'POST'],
 		['name' => 'item_api#export', 'url' => '/api/items/export.csv', 'verb' => 'GET'],
+		['name' => 'item_api#importRead', 'url' => '/api/items/import/read', 'verb' => 'POST'],
+		['name' => 'item_api#import', 'url' => '/api/items/import', 'verb' => 'POST'],
 		['name' => 'item_api#show', 'url' => '/api/items/{id}', 'verb' => 'GET', 'requirements' => $id],
 		['name' => 'item_api#update', 'url' => '/api/items/{id}', 'verb' => 'PUT', 'requirements' => $id],
 		['name' => 'item_api#destroy', 'url' => '/api/items/{id}', 'verb' => 'DELETE', 'requirements' => $id],

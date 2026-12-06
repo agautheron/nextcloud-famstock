@@ -66,7 +66,11 @@
 		{ id: 'number', label: t('Number') },
 		{ id: 'date', label: t('Date') },
 		{ id: 'bool', label: t('Yes / no') },
+		{ id: 'choice', label: t('List of choices') },
 	]
+
+	/** "Sport, City" or one per line -> ['Sport', 'City'] */
+	const splitOptions = text => String(text || '').split(/[,\n]/).map(o => o.trim()).filter(Boolean)
 
 	/** Row below a category to edit its extra fields. */
 	function fieldsRow(category, msg) {
@@ -75,8 +79,13 @@
 		const draw = () => list.replaceChildren(
 			...fields.map((f, i) => el('div', { class: 'row' },
 				el('input', { type: 'text', value: f.label, maxlength: 100, placeholder: t('e.g. Frame number'), 'aria-label': t('Field name'), oninput: e => { f.label = e.target.value } }),
-				el('select', { 'aria-label': t('Type'), onchange: e => { f.type = e.target.value } },
+				el('select', { 'aria-label': t('Type'), onchange: e => { f.type = e.target.value; draw() } },
 					FIELD_TYPES().map(o => el('option', { value: o.id, selected: f.type === o.id }, o.label))),
+				f.type === 'choice' ? el('input', {
+					type: 'text', class: 'options', value: (f.options || []).join(', '),
+					placeholder: t('Choices, separated by commas'), 'aria-label': t('Choices, separated by commas'),
+					oninput: e => { f.options = splitOptions(e.target.value) },
+				}) : null,
 				el('button', { type: 'button', disabled: i === 0, title: t('Move up'), 'aria-label': t('Move up'), onclick: () => { [fields[i - 1], fields[i]] = [fields[i], fields[i - 1]]; draw() } }, '↑'),
 				el('button', { type: 'button', class: 'danger', title: t('Remove'), 'aria-label': t('Remove'), onclick: () => { fields.splice(i, 1); draw() } }, '✕'),
 				f.key ? el('code', {}, f.key) : null,
@@ -87,7 +96,7 @@
 					type: 'button', class: 'primary',
 					onclick: async () => {
 						try {
-							const payload = fields.filter(f => f.label.trim()).map(f => Object.assign(f.key ? { key: f.key } : {}, { label: f.label.trim(), type: f.type || 'text' }))
+							const payload = fields.filter(f => f.label.trim()).map(f => Object.assign(f.key ? { key: f.key } : {}, { label: f.label.trim(), type: f.type || 'text' }, f.type === 'choice' ? { options: f.options || [] } : {}))
 							const saved = await request(base + '/' + category.id, 'PUT', { fields: payload })
 							Object.assign(category, saved)
 							render()
@@ -156,7 +165,9 @@
 			el('td', { class: 'actions' },
 				el('button', { type: 'button', title: t('Move up'), 'aria-label': t('Move up'), disabled: index === 0, onclick: () => move(-1) }, '↑'),
 				el('button', { type: 'button', title: t('Move down'), 'aria-label': t('Move down'), disabled: index === categories.length - 1, onclick: () => move(1) }, '↓'),
-				el('button', { type: 'button', class: 'danger', title: t('Delete'), 'aria-label': t('Delete'), onclick: remove }, '🗑'),
+				category.protected
+					? el('button', { type: 'button', disabled: true, title: t('Receives the items whose category is unknown: it cannot be deleted.') }, '🔒')
+					: el('button', { type: 'button', class: 'danger', title: t('Delete'), 'aria-label': t('Delete'), onclick: remove }, '🗑'),
 				el('button', {
 					type: 'button',
 					title: t('Other information recorded for this category'),

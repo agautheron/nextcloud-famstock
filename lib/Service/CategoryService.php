@@ -12,7 +12,8 @@ use OCP\IL10N;
 
 class CategoryService {
 	private const LIMITS = ['name' => 100, 'icon' => 16, 'sizeLabel' => 100, 'sizeHint' => 100];
-	public const FIELD_TYPES = ['text', 'number', 'date', 'bool'];
+	public const FIELD_TYPES = ['text', 'number', 'date', 'bool', 'choice'];
+	private const MAX_OPTIONS = 50;
 	private const MAX_FIELDS = 30;
 
 	/** @var Category[]|null */
@@ -33,7 +34,7 @@ class CategoryService {
 		return $this->cache;
 	}
 
-	/** @return list<array{key: string, label: string, type: string}> */
+	/** @return list<array{key: string, label: string, type: string, options?: list<string>}> */
 	public function fieldsOf(string $slug): array {
 		foreach ($this->findAll() as $category) {
 			if ($category->getSlug() === $slug) {
@@ -78,6 +79,9 @@ class CategoryService {
 	 */
 	public function delete(int $id): Category {
 		$category = $this->find($id);
+		if ($category->isProtected()) {
+			throw new ValidationException(['category' => $this->l->t('This category receives items without a known category: it can be renamed but not deleted.')]);
+		}
 		$count = $this->items->countByCategory($category->getSlug());
 		if ($count > 0) {
 			throw new ValidationException(['category' => $this->l->n(
@@ -126,7 +130,7 @@ class CategoryService {
 	}
 
 	/**
-	 * @param list<array{key: string, label: string, type: string}> $currentFields
+	 * @param list<array{key: string, label: string, type: string, options?: list<string>}> $currentFields
 	 * @return array<string,mixed>
 	 * @throws ValidationException
 	 */
@@ -170,8 +174,8 @@ class CategoryService {
 	 * identifiers (values on items refer to them): an existing key is kept,
 	 * a new field gets one derived from its label.
 	 *
-	 * @param list<array{key: string, label: string, type: string}> $currentFields
-	 * @return list<array{key: string, label: string, type: string}>
+	 * @param list<array{key: string, label: string, type: string, options?: list<string>}> $currentFields
+	 * @return list<array{key: string, label: string, type: string, options?: list<string>}>
 	 * @throws ValidationException
 	 */
 	public function validateFields(mixed $input, array $currentFields = []): array {
@@ -203,9 +207,45 @@ class CategoryService {
 				}
 			}
 			$taken[$key] = true;
-			$fields[] = ['key' => $key, 'label' => $label, 'type' => $type];
+			$clean = ['key' => $key, 'label' => $label, 'type' => $type];
+			if ($type === 'choice') {
+				$clean['options'] = $this->validateOptions(is_array($field) ? ($field['options'] ?? null) : null);
+			}
+			$fields[] = $clean;
 		}
 		return $fields;
+	}
+
+	/**
+	 * Options of a « list of choices » field: a list, or one option per line.
+	 *
+	 * @return list<string>
+	 * @throws ValidationException
+	 */
+	private function validateOptions(mixed $input): array {
+		if (is_string($input)) {
+			$input = preg_split('/\r\n|\r|\n/', $input) ?: [];
+		}
+		$options = [];
+		foreach (is_array($input) ? $input : [] as $option) {
+			$option = is_scalar($option) ? trim((string)$option) : '';
+			if ($option === '') {
+				continue;
+			}
+			if (mb_strlen($option) > 100) {
+				throw new ValidationException(['fields' => $this->l->t('Each choice has at most 100 characters.')]);
+			}
+			foreach ($options as $known) {
+				if (mb_strtolower($known) === mb_strtolower($option)) {
+					continue 2;
+				}
+			}
+			$options[] = $option;
+		}
+		if ($options === [] || count($options) > self::MAX_OPTIONS) {
+			throw new ValidationException(['fields' => $this->l->t('A list of choices needs between 1 and %d choices.', [self::MAX_OPTIONS])]);
+		}
+		return $options;
 	}
 
 	/** A new field whose label matches an existing field gets that field's key back. */
