@@ -24,7 +24,7 @@ class Notifier implements INotifier {
 	}
 
 	public function getName(): string {
-		return $this->l10nFactory->get(Application::APP_ID)->t('FamStock');
+		return $this->l10nFactory->get(Application::APP_ID)->t('Stock');
 	}
 
 	public function prepare(INotification $notification, string $languageCode): INotification {

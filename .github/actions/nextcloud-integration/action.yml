@@ -1,5 +1,5 @@
 name: Nextcloud integration test
-description: Install a Nextcloud server, enable FamStock and run the API smoke test
+description: Install a Nextcloud server, enable Stock and run the API smoke test
 inputs:
   server:
     description: nextcloud/server branch (stable35, master, ...)
@@ -52,7 +52,7 @@ runs:
         php occ config:system:set debug --value=true --type=boolean
         php occ config:system:set trusted_domains 1 --value=localhost:8080
 
-    - name: Enable FamStock
+    - name: Enable Stock
       shell: bash
       working-directory: server
       run: |
@@ -77,7 +77,7 @@ runs:
       run: |
         LOG=server/data/nextcloud.log
         if [ -f "$LOG" ] && grep -i 'famstock' "$LOG" | grep -E '"level":[34]'; then
-          echo "::error::FamStock produced errors in nextcloud.log"
+          echo "::error::Stock produced errors in nextcloud.log"
           exit 1
         fi
 

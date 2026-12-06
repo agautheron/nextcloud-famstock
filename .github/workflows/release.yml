@@ -39,14 +39,14 @@ jobs:
           awk -v v="${{ steps.version.outputs.version }}" '
             /^## / { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
             found { print }' CHANGELOG.md > build/notes.md
-          [ -s build/notes.md ] || echo "FamStock ${{ steps.version.outputs.version }}" > build/notes.md
+          [ -s build/notes.md ] || echo "Stock ${{ steps.version.outputs.version }}" > build/notes.md
 
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" build/artifacts/famstock.tar.gz \
-            --title "FamStock ${{ steps.version.outputs.version }}" --notes-file build/notes.md
+            --title "Stock ${{ steps.version.outputs.version }}" --notes-file build/notes.md
 
       - name: Publish on apps.nextcloud.com
         env:

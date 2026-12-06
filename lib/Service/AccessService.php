@@ -11,7 +11,7 @@ use OCP\IL10N;
 
 /**
  * The inventory is shared by every user of the instance, unless the admin
- * restricts it to one group (Administration settings > FamStock, or
+ * restricts it to one group (Administration settings > Stock, or
  * `occ config:app:set famstock allowed_group --value=family`).
  */
 class AccessService {

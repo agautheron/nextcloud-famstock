@@ -1,5 +1,5 @@
 /**
- * FamStock - family inventory (shoes, bikes, skis, ski boots and more).
+ * Stock - family inventory (shoes, bikes, skis, ski boots and more).
  * Vanilla JS, no build step. Strings go through Nextcloud's t() so they are
  * translated with the files in l10n/.
  */
@@ -33,14 +33,49 @@
 		owner: '',
 		itemState: '',
 		loan: '', // '', 'lent', 'borrowed', 'overdue', 'returned'
+		choices: {}, // choice field key => wanted option (fields of the selected category)
+		view: 'cards', // 'cards' | 'list', remembered on this device
+		sort: 'name',
+		sortDesc: false,
 	}
+
+	const PREFS_KEY = 'famstock.view'
+	function loadPrefs() {
+		try {
+			const prefs = JSON.parse(window.localStorage.getItem(PREFS_KEY) || '{}')
+			if (prefs.view === 'list' || prefs.view === 'cards') state.view = prefs.view
+			if (SORTS().some(o => o.id === prefs.sort)) state.sort = prefs.sort
+			state.sortDesc = prefs.sortDesc === true
+		} catch (e) { /* private mode or broken value */ }
+	}
+	function savePrefs() {
+		try {
+			window.localStorage.setItem(PREFS_KEY, JSON.stringify({ view: state.view, sort: state.sort, sortDesc: state.sortDesc }))
+		} catch (e) { /* ignore */ }
+	}
+
+	const SORTS = () => [
+		{ id: 'name', label: t('Name') },
+		{ id: 'owner', label: t('Owner') },
+		{ id: 'size', label: t('Size') },
+		{ id: 'category', label: t('Category') },
+		{ id: 'location', label: t('Location') },
+		{ id: 'state', label: t('Condition') },
+		{ id: 'purchaseDate', label: t('Purchase date') },
+		{ id: 'price', label: t('Price') },
+		{ id: 'updatedAt', label: t('Last modified') },
+	]
 
 	const FIELD_TYPES = () => [
 		{ id: 'text', label: t('Text') },
 		{ id: 'number', label: t('Number') },
 		{ id: 'date', label: t('Date') },
 		{ id: 'bool', label: t('Yes / no') },
+		{ id: 'choice', label: t('List of choices') },
 	]
+
+	/** "Sport, City" or one per line -> ['Sport', 'City'] */
+	const splitOptions = text => String(text || '').split(/[,\n]/).map(o => o.trim()).filter(Boolean)
 
 	let root, apiBase, categoriesUrl, itemUrlTemplate, adminUrl
 
@@ -118,13 +153,17 @@
 		if (!iso) return ''
 		const d = new Date(iso + 'T00:00:00')
 		if (isNaN(d)) return iso
-		// Nextcloud locale (e.g. "fr_FR"), not the browser's
-		const locale = ((window.OC && OC.getLocale && OC.getLocale()) || document.documentElement.lang || undefined)
 		try {
-			return d.toLocaleDateString(locale ? locale.replace('_', '-') : undefined)
+			return d.toLocaleDateString(locale())
 		} catch (e) {
 			return d.toLocaleDateString()
 		}
+	}
+
+	/** Nextcloud locale (e.g. "fr_FR" -> "fr-FR"), not the browser's. */
+	function locale() {
+		const value = (window.OC && OC.getLocale && OC.getLocale()) || document.documentElement.lang || ''
+		return value ? value.replace('_', '-') : undefined
 	}
 
 	/** Loan in progress, if any (loans are stored oldest first). */
@@ -193,7 +232,10 @@
 		const [categories, items] = await Promise.all([request(categoriesUrl), api('')])
 		state.categories = categories
 		state.items = items
-		if (state.category && !state.categories.some(c => c.key === state.category)) state.category = ''
+		if (state.category && !state.categories.some(c => c.key === state.category)) {
+			state.category = ''
+			state.choices = {}
+		}
 		render()
 	}
 
@@ -212,13 +254,45 @@
 				if (state.loan === 'borrowed' && !(loan && loan.direction === 'borrowed')) return false
 				if (state.loan === 'overdue' && !isOverdue(loan)) return false
 			}
+			for (const [key, wanted] of Object.entries(state.choices)) {
+				if (wanted && (item.extra || {})[key] !== wanted) return false
+			}
 			if (q) {
 				const hay = [item.name, item.brand, item.owner, item.size, item.location, item.notes,
 					...Object.values(item.extra || {}), ...(item.loans || []).map(l => l.person)].join(' ').toLowerCase()
 				if (!hay.includes(q)) return false
 			}
 			return true
-		})
+		}).sort(compareItems)
+	}
+
+	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+	const STATE_ORDER = ['new', 'good', 'used', 'worn', 'to_give']
+
+	/** Sorts on the chosen column; empty values always last, then by name. */
+	function compareItems(a, b) {
+		const value = item => {
+			switch (state.sort) {
+				case 'category': {
+					const index = state.categories.findIndex(c => c.key === item.category)
+					return index < 0 ? state.categories.length : index
+				}
+				case 'state': return STATE_ORDER.indexOf(item.state)
+				case 'price': return item.price ?? null
+				case 'updatedAt': return item.updatedAt || 0
+				default: return item[state.sort] || null
+			}
+		}
+		const va = value(a)
+		const vb = value(b)
+		let result = 0
+		if (va === null || vb === null) {
+			if (va !== vb) return va === null ? 1 : -1
+		} else {
+			result = typeof va === 'number' && typeof vb === 'number' ? va - vb : collator.compare(String(va), String(vb))
+		}
+		if (state.sortDesc) result = -result
+		return result || collator.compare(a.name, b.name) || a.id - b.id
 	}
 
 	function replaceItem(saved) {
@@ -239,7 +313,7 @@
 					class: 'famstock-tab' + (state.category === c.key ? ' active' : ''),
 					type: 'button',
 					'aria-pressed': state.category === c.key ? 'true' : 'false',
-					onclick: () => { state.category = c.key; render() },
+					onclick: () => { state.category = c.key; state.choices = {}; render() },
 				}, c.icon ? el('span', { class: 'icon', 'aria-hidden': 'true' }, c.icon) : null, ' ', c.name,
 				el('span', { class: 'count' }, countFor(c.key))),
 			),
@@ -271,11 +345,36 @@
 			].map(o => el('option', { value: o.id, selected: state.loan === o.id }, o.label)),
 		)
 
+		const selected = state.categories.find(c => c.key === state.category)
+		const choiceSelects = (selected ? selected.fields || [] : []).filter(f => f.type === 'choice').map(f =>
+			el('select', { 'aria-label': f.label, onchange: e => { state.choices[f.key] = e.target.value; renderGrid() } },
+				el('option', { value: '' }, t('{field}: all', { field: f.label })),
+				(f.options || []).map(o => el('option', { value: o, selected: state.choices[f.key] === o }, o)),
+			))
+
+		const sortSelect = el('select', { 'aria-label': t('Sort by'), onchange: e => { state.sort = e.target.value; savePrefs(); renderGrid() } },
+			SORTS().map(o => el('option', { value: o.id, selected: state.sort === o.id }, t('Sort: {column}', { column: o.label }))))
+		const directionBtn = el('button', {
+			type: 'button', class: 'famstock-direction',
+			title: state.sortDesc ? t('Descending') : t('Ascending'),
+			'aria-label': state.sortDesc ? t('Descending') : t('Ascending'),
+			onclick: () => { state.sortDesc = !state.sortDesc; savePrefs(); render() },
+		}, state.sortDesc ? '↓' : '↑')
+		const viewSwitch = el('div', { class: 'famstock-view', role: 'group', 'aria-label': t('Display') },
+			[{ id: 'cards', icon: '▦', label: t('Cards') }, { id: 'list', icon: '☰', label: t('List') }].map(v =>
+				el('button', {
+					type: 'button', title: v.label, 'aria-label': v.label,
+					class: state.view === v.id ? 'active' : '',
+					'aria-pressed': state.view === v.id ? 'true' : 'false',
+					onclick: () => { state.view = v.id; savePrefs(); render() },
+				}, v.icon)))
+
 		const header = el('header', { class: 'famstock-header' },
 			el('h2', {}, t('Family inventory')),
 			el('div', { class: 'famstock-actions' },
 				el('button', { type: 'button', onclick: () => printLabels(filteredItems()), title: t('Print QR labels for the items shown') }, t('QR labels')),
 				el('a', { class: 'button', href: apiBase + '/export.csv', download: true }, t('Export CSV')),
+				el('button', { type: 'button', onclick: () => openImportDialog(), title: t('Add items from a CSV, Excel or LibreOffice spreadsheet') }, t('Import')),
 				el('button', { class: 'primary', type: 'button', onclick: () => openEditor(null) }, t('+ Add')),
 			),
 		)
@@ -283,8 +382,9 @@
 		root.replaceChildren(
 			header,
 			tabs,
-			el('div', { class: 'famstock-filters' }, searchInput, ownerSelect, stateSelect, loanSelect),
-			el('div', { class: 'famstock-grid', id: 'famstock-grid' }),
+			el('div', { class: 'famstock-filters' }, searchInput, ownerSelect, stateSelect, loanSelect, ...choiceSelects,
+				el('span', { class: 'spacer' }), sortSelect, directionBtn, viewSwitch),
+			el('div', { class: state.view === 'list' ? 'famstock-list' : 'famstock-grid', id: 'famstock-grid' }),
 		)
 		renderGrid(items)
 	}
@@ -300,7 +400,75 @@
 			))
 			return
 		}
+		if (state.view === 'list') {
+			grid.replaceChildren(table(items))
+			return
+		}
 		grid.replaceChildren(...items.map(card))
+	}
+
+	/** Compact list: one row per item, sortable by clicking a column header. */
+	function table(items) {
+		const selected = state.categories.find(c => c.key === state.category)
+		const choiceFields = (selected ? selected.fields || [] : []).filter(f => f.type === 'choice')
+		const head = (id, label, cls) => {
+			const active = state.sort === id
+			return el('th', { scope: 'col', class: cls || null, 'aria-sort': active ? (state.sortDesc ? 'descending' : 'ascending') : null },
+				id ? el('button', {
+					type: 'button', class: 'sort' + (active ? ' active' : ''),
+					onclick: () => {
+						if (active) state.sortDesc = !state.sortDesc
+						else { state.sort = id; state.sortDesc = false }
+						savePrefs()
+						render()
+					},
+				}, label, active ? (state.sortDesc ? ' ↓' : ' ↑') : '') : label)
+		}
+		return el('table', { class: 'famstock-table' },
+			el('thead', {}, el('tr', {},
+				head(null, '', 'photo'),
+				head('name', t('Name')),
+				state.category ? null : head('category', t('Category')),
+				head('owner', t('Owner')),
+				head('size', (selected && selected.sizeLabel) || t('Size')),
+				choiceFields.map(f => head(null, f.label)),
+				head('location', t('Location')),
+				head('state', t('Condition')),
+				head('purchaseDate', t('Purchase date'), 'optional'),
+				head('price', t('Price'), 'num optional'),
+				head(null, t('Loans'), 'optional'),
+			)),
+			el('tbody', {}, items.map(item => {
+				const cat = categoryOf(item)
+				const loan = isGivenBack(item) ? null : activeLoan(item)
+				return el('tr', { tabindex: 0, onclick: () => openEditor(item), onkeydown: e => { if (e.key === 'Enter') openEditor(item) } },
+					el('td', { class: 'photo' }, item.hasPhoto
+						? el('img', { src: photoUrl(item, 'thumb'), alt: '', loading: 'lazy' })
+						: el('span', { 'aria-hidden': 'true' }, cat.icon || '📦')),
+					el('td', {}, el('strong', {}, item.name), item.brand ? el('span', { class: 'brand' }, ' · ' + item.brand) : null,
+						item.quantity !== 1 ? el('span', { class: 'qty' }, ' ×' + item.quantity) : null),
+					state.category ? null : el('td', {}, cat.name),
+					el('td', {}, item.owner || ''),
+					el('td', {}, item.size || ''),
+					choiceFields.map(f => el('td', {}, (item.extra || {})[f.key] || '')),
+					el('td', {}, item.location || ''),
+					el('td', {}, el('span', { class: 'state-' + item.state }, (stateById[item.state] || {}).label || '')),
+					el('td', { class: 'optional' }, formatDate(item.purchaseDate)),
+					el('td', { class: 'num optional' }, item.price === null || item.price === undefined ? '' : formatPrice(item.price)),
+					el('td', { class: 'optional loan-cell' + (isOverdue(loan) ? ' overdue' : '') }, isGivenBack(item)
+						? '↩ ' + t('Given back')
+						: (loan ? (loan.direction === 'lent' ? '🤝 ' : '📥 ') + loan.person + (loan.due ? ' · ' + formatDate(loan.due) : '') : '')),
+				)
+			})),
+		)
+	}
+
+	function formatPrice(price) {
+		try {
+			return Number(price).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+		} catch (e) {
+			return Number(price).toFixed(2)
+		}
 	}
 
 	function card(item) {
@@ -353,8 +521,13 @@
 			list.replaceChildren(
 				...fields.map((f, i) => el('div', { class: 'row' },
 					el('input', { type: 'text', value: f.label, maxlength: 100, placeholder: t('e.g. Frame number'), 'aria-label': t('Field name'), oninput: e => { f.label = e.target.value } }),
-					el('select', { 'aria-label': t('Type'), onchange: e => { f.type = e.target.value } },
+					el('select', { 'aria-label': t('Type'), onchange: e => { f.type = e.target.value; draw() } },
 						FIELD_TYPES().map(o => el('option', { value: o.id, selected: f.type === o.id }, o.label))),
+					f.type === 'choice' ? el('input', {
+						type: 'text', class: 'options', value: (f.options || []).join(', '),
+						placeholder: t('Choices, separated by commas'), 'aria-label': t('Choices, separated by commas'),
+						oninput: e => { f.options = splitOptions(e.target.value) },
+					}) : null,
 					el('button', { type: 'button', class: 'secondary', title: t('Remove'), 'aria-label': t('Remove'), onclick: () => { fields.splice(i, 1); draw() } }, '✕'),
 				)),
 				el('button', {
@@ -367,7 +540,7 @@
 		return {
 			node: list,
 			get: () => fields.filter(f => f.label.trim() !== '')
-				.map(f => Object.assign(f.key ? { key: f.key } : {}, { label: f.label.trim(), type: f.type || 'text' })),
+				.map(f => Object.assign(f.key ? { key: f.key } : {}, { label: f.label.trim(), type: f.type || 'text' }, f.type === 'choice' ? { options: f.options || [] } : {})),
 		}
 	}
 
@@ -516,6 +689,15 @@
 				const box = el('input', { type: 'checkbox', checked: values[f.key] === '1', onchange: e => { values[f.key] = e.target.checked ? '1' : '' } })
 				return el('label', { class: 'famstock-field famstock-check' }, box, el('span', {}, f.label), el('small', { class: 'error', dataset: { for: name } }))
 			}
+			if (f.type === 'choice') {
+				const options = [...(f.options || [])]
+				// a value whose option was removed since stays selectable
+				if (values[f.key] && !options.includes(values[f.key])) options.push(values[f.key])
+				const select = el('select', { onchange: e => { values[f.key] = e.target.value } },
+					el('option', { value: '' }, '—'),
+					options.map(o => el('option', { value: o, selected: values[f.key] === o }, o)))
+				return el('label', { class: 'famstock-field' }, el('span', {}, f.label), select, el('small', { class: 'error', dataset: { for: name } }))
+			}
 			const input = el('input', {
 				type: f.type === 'number' ? 'number' : (f.type === 'date' ? 'date' : 'text'),
 				step: f.type === 'number' ? 'any' : null,
@@ -525,6 +707,152 @@
 			})
 			return el('label', { class: 'famstock-field' }, el('span', {}, f.label), input, el('small', { class: 'error', dataset: { for: name } }))
 		})
+	}
+
+	// ---------- import from a spreadsheet ----------
+
+	/** Upload, choose which column goes where, check, then add the valid rows as new items. */
+	function openImportDialog() {
+		let sheet = null // {headers, rows, mapping, targets, truncated}
+		let checked = null // result of the dry run for the current mapping
+		const fileInput = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet' })
+		const body = el('div', { class: 'famstock-import' })
+		const error = el('p', { class: 'famstock-error', role: 'alert' })
+		const checkBtn = el('button', { type: 'button', disabled: true }, t('Check'))
+		const importBtn = el('button', { type: 'button', class: 'primary', disabled: true }, t('Import'))
+		const dialog = el('dialog', { class: 'famstock-dialog famstock-import-dialog', 'aria-label': t('Import items') },
+			el('h3', {}, t('Import items')),
+			el('p', {}, t('CSV, Excel (.xlsx) or LibreOffice (.ods) file. The first line holds the column names; each other line becomes a new item. Existing items are not changed.')),
+			el('label', { class: 'famstock-field' }, el('span', {}, t('File')), fileInput),
+			body,
+			error,
+			el('footer', {}, el('span', { class: 'spacer' }),
+				el('button', { type: 'button', onclick: () => dialog.close() }, t('Cancel')), checkBtn, importBtn),
+		)
+
+		const fieldLabel = key => {
+			if (key.startsWith('extra.')) {
+				const target = sheet.targets.find(x => x.id === 'field:' + key.slice(6))
+				return target ? target.label : key.slice(6)
+			}
+			const target = sheet.targets.find(x => x.id === key)
+			return target ? target.label : key
+		}
+
+		const drawMapping = () => {
+			const sample = column => (sheet.rows.find(r => (r[column] || '') !== '') || [])[column] || ''
+			body.replaceChildren(...[
+				el('h4', {}, t('Columns')),
+				sheet.truncated ? el('p', { class: 'famstock-error' }, t('Only the first 2000 lines will be imported.')) : null,
+				el('table', { class: 'famstock-table famstock-mapping' },
+					el('thead', {}, el('tr', {}, el('th', {}, t('Column of the file')), el('th', {}, t('Example')), el('th', {}, t('Import into')))),
+					el('tbody', {}, sheet.headers.map((header, i) => el('tr', {},
+						el('td', {}, header || t('Column {number}', { number: i + 1 })),
+						el('td', { class: 'sample' }, sample(i)),
+						el('td', {}, el('select', {
+							'aria-label': t('Import into'),
+							onchange: e => { sheet.mapping[i] = e.target.value; checked = null; drawMapping() },
+						},
+						el('option', { value: '' }, t('— not imported —')),
+						sheet.targets.map(x => el('option', { value: x.id, selected: sheet.mapping[i] === x.id }, x.label)))),
+					))),
+				),
+				checked ? drawPreview() : null,
+			].filter(Boolean))
+			checkBtn.disabled = false
+			importBtn.disabled = !checked || checked.rows.length === checked.skipped
+			importBtn.textContent = checked
+				? n('famstock', 'Import %n item', 'Import %n items', checked.rows.length - checked.skipped)
+				: t('Import')
+		}
+
+		const drawPreview = () => {
+			const ready = checked.rows.length - checked.skipped
+			const catName = key => (state.categories.find(c => c.key === key) || { name: key }).name
+			return el('div', { class: 'famstock-import-preview' },
+				el('h4', {}, t('Preview')),
+				el('p', {}, ready + ' ✓' + (checked.skipped ? ' · ' + checked.skipped + ' ✗ ' + t('(lines with errors are skipped)') : '')),
+				el('table', { class: 'famstock-table' },
+					el('thead', {}, el('tr', {},
+						el('th', {}, t('Line')), el('th', {}, t('Name')), el('th', {}, t('Category')),
+						el('th', {}, t('Owner')), el('th', {}, t('Size')), el('th', {}, t('Check')))),
+					el('tbody', {}, checked.rows.map(r => el('tr', { class: Object.keys(r.errors).length ? 'invalid' : '' },
+						el('td', {}, r.line),
+						el('td', {}, r.item.name || ''),
+						el('td', {}, catName(r.item.category)),
+						el('td', {}, r.item.owner || ''),
+						el('td', {}, r.item.size || ''),
+						el('td', { class: 'messages' },
+							Object.keys(r.errors).length
+								? Object.entries(r.errors).map(([k, m]) => el('div', { class: 'famstock-error' }, '✗ ' + fieldLabel(k) + ' : ' + m))
+								: el('div', {}, '✓'),
+							(r.warnings || []).map(w => el('div', { class: 'warning' }, '⚠ ' + w))),
+					))),
+				),
+			)
+		}
+
+		const n = (app, one, many, count) => (window.n
+			? window.n(app, one, many, count, undefined, { escape: false })
+			: (count === 1 ? one : many).replace('%n', count))
+
+		fileInput.addEventListener('change', async () => {
+			const file = fileInput.files[0]
+			if (!file) return
+			error.textContent = ''
+			body.replaceChildren(el('p', {}, t('Reading the file…')))
+			sheet = null
+			checked = null
+			checkBtn.disabled = true
+			importBtn.disabled = true
+			const form = new FormData()
+			form.append('file', file, file.name)
+			try {
+				sheet = await api('/import/read', { method: 'POST', body: form })
+				drawMapping()
+			} catch (e) {
+				body.replaceChildren()
+				error.textContent = Object.values(e.errors || {})[0] || e.message
+			}
+		})
+
+		const send = dryRun => api('/import', { method: 'POST', json: { rows: sheet.rows, mapping: sheet.mapping, dryRun } })
+
+		checkBtn.addEventListener('click', async () => {
+			if (!sheet) return
+			error.textContent = ''
+			checkBtn.disabled = true
+			try {
+				checked = await send(true)
+				drawMapping()
+				dialog.querySelector('.famstock-import-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+			} catch (e) {
+				error.textContent = Object.values(e.errors || {})[0] || e.message
+			} finally {
+				checkBtn.disabled = false
+			}
+		})
+
+		importBtn.addEventListener('click', async () => {
+			if (!sheet || !checked) return
+			error.textContent = ''
+			importBtn.disabled = true
+			checkBtn.disabled = true
+			try {
+				const result = await send(false)
+				dialog.close()
+				toast(n('famstock', '%n item imported', '%n items imported', result.created))
+				await load()
+			} catch (e) {
+				error.textContent = Object.values(e.errors || {})[0] || e.message
+				importBtn.disabled = false
+				checkBtn.disabled = false
+			}
+		})
+
+		dialog.addEventListener('close', () => dialog.remove())
+		document.body.append(dialog)
+		dialog.showModal()
 	}
 
 	// ---------- QR labels ----------
@@ -757,6 +1085,7 @@
 		root = document.getElementById('famstock')
 		if (!root) return
 		initStates()
+		loadPrefs()
 		apiBase = root.dataset.apiBase.replace(/\/$/, '')
 		categoriesUrl = root.dataset.categoriesUrl
 		itemUrlTemplate = root.dataset.itemUrlTemplate

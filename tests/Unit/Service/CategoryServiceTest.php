@@ -160,6 +160,9 @@ class CategoryServiceTest extends TestCase {
 			'no label' => [[['label' => ' ', 'type' => 'text']]],
 			'unknown type' => [[['label' => 'x', 'type' => 'colour']]],
 			'too many' => [array_fill(0, 31, ['label' => 'x', 'type' => 'text'])],
+			'choice without options' => [[['label' => 'Type', 'type' => 'choice', 'options' => [' ']]]],
+			'too many options' => [[['label' => 'Type', 'type' => 'choice', 'options' => range(1, 51)]]],
+			'option too long' => [[['label' => 'Type', 'type' => 'choice', 'options' => [str_repeat('x', 101)]]]],
 		];
 	}
 
@@ -182,5 +185,41 @@ class CategoryServiceTest extends TestCase {
 		$this->assertSame([['key' => 'wheels', 'label' => 'Wheels', 'type' => 'number']], $category->getFieldList());
 		$json = json_decode((string)json_encode($category), true);
 		$this->assertSame('wheels', $json['fields'][0]['key']);
+	}
+
+	public function testChoiceOptionsAreCleaned(): void {
+		$fields = $this->service->validateFields([
+			['label' => 'Season', 'type' => 'choice', 'options' => [' Summer ', 'Winter', 'summer', '']],
+			['label' => 'Type', 'type' => 'choice', 'options' => "Sport\nCity\r\nBeach"],
+			['label' => 'Notes', 'type' => 'text', 'options' => ['ignored']],
+		]);
+		$this->assertSame(['Summer', 'Winter'], $fields[0]['options']);
+		$this->assertSame(['Sport', 'City', 'Beach'], $fields[1]['options']);
+		$this->assertArrayNotHasKey('options', $fields[2]);
+	}
+
+	public function testChoiceOptionsAreStored(): void {
+		$category = $this->stored[0];
+		$category->setFieldList([['key' => 'season', 'label' => 'Season', 'type' => 'choice', 'options' => ['Summer', 'Winter']]]);
+		$json = json_decode((string)json_encode($category), true);
+		$this->assertSame(['Summer', 'Winter'], $json['fields'][0]['options']);
+		$this->assertFalse($json['protected']);
+	}
+
+	public function testOtherCannotBeDeleted(): void {
+		$this->stored[] = $this->category(4, 'other', 'Autre', 4);
+		$this->items->method('countByCategory')->willReturn(0);
+		$this->mapper->expects($this->never())->method('delete');
+		$this->assertTrue(json_decode((string)json_encode($this->stored[3]), true)['protected']);
+		$this->expectException(ValidationException::class);
+		$this->service->delete(4);
+	}
+
+	public function testOtherCanBeRenamed(): void {
+		$this->stored[] = $this->category(4, 'other', 'Autre', 4);
+		$this->mapper->method('update')->willReturnArgument(0);
+		$category = $this->service->update(4, ['name' => 'Divers']);
+		$this->assertSame('Divers', $category->getName());
+		$this->assertSame('other', $category->getSlug());
 	}
 }

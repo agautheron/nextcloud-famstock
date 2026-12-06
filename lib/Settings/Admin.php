@@ -13,7 +13,7 @@ use OCP\IURLGenerator;
 use OCP\Settings\ISettings;
 use OCP\Util;
 
-/** Administration settings > FamStock: categories and access group. */
+/** Administration settings > Stock: categories and access group. */
 class Admin implements ISettings {
 	public function __construct(
 		private AccessService $access,

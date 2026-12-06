@@ -1,4 +1,4 @@
-# FamStock — inventaire familial pour Nextcloud
+# Stock — inventaire familial pour Nextcloud
 
 Application Nextcloud simple pour gérer le stock d'équipement de la famille. Catégories par défaut :
 
@@ -6,18 +6,22 @@ Application Nextcloud simple pour gérer le stock d'équipement de la famille. C
 - 🚲 **Vélos**
 - 🎿 **Skis de descente**
 - 🥾 **Chaussures de ski**
+- 📦 **Autre** : reçoit les articles importés dont la catégorie est inconnue ; on peut la renommer mais
+  pas la supprimer.
 
 Chaque membre de la famille peut en **ajouter d'autres** (rollers, trottinettes, casques…) avec le
 bouton **+** des onglets, depuis le web ou l'application Android. Renommer, réordonner ou supprimer une
-catégorie reste réservé aux administrateurs (*Paramètres d'administration → FamStock*).
+catégorie reste réservé aux administrateurs (*Paramètres d'administration → Stock*).
 
 Pour chaque article : nom / modèle, marque, **propriétaire** (membre de la famille), **taille / pointure**
 (libellé adapté à la catégorie), **quantité**, **emplacement** (garage, cave…), **état** (neuf, bon, usé,
 très usé, à donner / vendre), **date et prix d'achat**, notes et **une photo**.
 
 **Informations supplémentaires par catégorie** : chaque catégorie peut avoir ses propres champs
-(texte, nombre, date, oui / non), par exemple « Numéro de cadre » et « Date de révision » pour les vélos,
-« Longueur (cm) » et « Réglage des fixations » pour les skis.
+(texte, nombre, date, oui / non, **liste de choix**), par exemple « Numéro de cadre » et « Date de
+révision » pour les vélos, « Longueur (cm) » et « Réglage des fixations » pour les skis. Les chaussures
+ont d'office un **Type** (Sport, Ville, Randonnée, Plage) et une **Saison** (Été, Hiver, Mi-saison,
+Toutes saisons) ; dans un onglet, chaque liste de choix devient un filtre.
 
 **Prêts et emprunts** : on note à qui un article est **prêté** (ou de qui il est **emprunté**), depuis
 quand, la date de retour prévue et un contact facultatif ; les noms déjà saisis sont proposés. Un
@@ -28,21 +32,36 @@ Nextcloud** quand la date de retour est dépassée (tâche de fond toutes les 6 
 
 L'interface est pensée pour le téléphone : on prend la photo directement avec l'appareil, la quantité se
 règle avec des boutons −/+, et les propriétaires, marques et emplacements déjà saisis sont proposés
-automatiquement. Onglets par catégorie, recherche, filtres par propriétaire et par état, **export CSV**
-(compatible Excel / LibreOffice), **étiquettes QR** à imprimer et coller sur les skis ou les boîtes à
+automatiquement. Onglets par catégorie, recherche, filtres par propriétaire et par état, affichage en
+**cartes ou en liste** (tableau compact) avec **tri** par nom, propriétaire, taille, catégorie,
+emplacement, état, date d'achat, prix ou dernière modification (croissant ou décroissant, mémorisé sur
+l'appareil), **export CSV** (compatible Excel / LibreOffice), **import** depuis un tableur, **étiquettes QR** à imprimer et coller sur les skis ou les boîtes à
 chaussures : les scanner ouvre directement la fiche de l'article.
 
+**Import depuis un tableur** (bouton *Importer*) : fichier CSV, Excel (.xlsx) ou LibreOffice (.ods),
+une ligne d'en-tête puis un article par ligne. Les colonnes sont reconnues d'après leur nom (en français
+ou en anglais, les mêmes que l'export CSV, y compris les champs supplémentaires) et peuvent être
+réaffectées ; un **aperçu** signale les erreurs ligne par ligne avant d'importer. Les dates (`2025-12-06`,
+`06/12/2025` ou cellules date), les prix (`12,50 €`) et les états (« Neuf », « Usé »…) sont convertis ;
+une catégorie inconnue va dans **Autre**. L'import ajoute toujours de nouveaux articles, il ne modifie
+jamais les existants (2000 lignes au plus par fichier).
+
 Interface en **anglais et en français** (selon la langue de l'utilisateur). Une application Android
-(hors ligne, plusieurs comptes, scan des étiquettes) est disponible dans
+(**Nextcloud Stock** : hors ligne, plusieurs comptes, scan des étiquettes) est disponible dans
 [nextcloud-famstock-android](https://github.com/agautheron/nextcloud-famstock-android).
 
-![FamStock](docs/screenshot.png)
+![Stock](docs/screenshot.png)
 
-<img src="docs/screenshot-mobile.png" alt="FamStock sur mobile" width="280">
+<img src="docs/screenshot-mobile.png" alt="Stock sur mobile" width="280">
+
+![Vue liste triable, filtres Type et Saison](docs/screenshot-list.png)
 
 ![Champs supplémentaires et prêt en retard](docs/screenshot-loan.png)
 
 ![Administration des catégories](docs/screenshot-admin.png)
+
+L'app s'appelait auparavant *FamStock* ; son identifiant technique reste `famstock` (dossier
+`custom_apps/famstock`, commandes `occ app:enable famstock`, URL et API inchangées).
 
 Compatible **Nextcloud 28 à 35**, PHP 8.1+ (selon ce qu'accepte votre version de Nextcloud).
 
@@ -61,7 +80,7 @@ Pour mettre à jour : `git pull` dans le dossier `apps/famstock`, puis `occ upgr
 
 ## Administration
 
-*Paramètres d'administration → FamStock* (ou le bouton ⚙️ dans l'app pour un administrateur) :
+*Paramètres d'administration → Stock* (ou le bouton ⚙️ dans l'app pour un administrateur) :
 
 - **Catégories** : nom, icône (emoji), libellé de la taille (« Pointure EU », « Longueur (cm) »…) et
   exemple, ordre des onglets, **champs supplémentaires** (bouton *Champs*). Une catégorie ne peut être
@@ -131,7 +150,9 @@ curl -u lea:MOT-DE-PASSE-APP -H 'OCS-APIRequest: true' -H 'Accept: application/j
 ### API web
 
 Utilisée par l'interface (session Nextcloud + jeton CSRF) sous `/index.php/apps/famstock/api/items`,
-mêmes routes que ci-dessus, plus `GET /api/items/export.csv`. Gestion des catégories (administrateurs) :
+mêmes routes que ci-dessus, plus `GET /api/items/export.csv`, `POST /api/items/import/read` (fichier
+`file` → colonnes, lignes et correspondance proposée) et `POST /api/items/import` (`rows`, `mapping`,
+`dryRun`). Gestion des catégories (administrateurs) :
 `/index.php/apps/famstock/admin/categories`.
 
 ## Développement

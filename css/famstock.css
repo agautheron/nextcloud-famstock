@@ -108,6 +108,133 @@
 	margin: 0;
 }
 
+/* sort and display */
+.famstock-filters .spacer {
+	flex: 1 1 0;
+}
+
+.famstock-filters .famstock-direction {
+	margin: 0;
+	min-width: 36px;
+}
+
+.famstock-view {
+	display: inline-flex;
+}
+
+.famstock-view button {
+	margin: 0;
+	min-width: 36px;
+	border-radius: 0;
+}
+
+.famstock-view button:first-child {
+	border-radius: var(--border-radius-element, 8px) 0 0 var(--border-radius-element, 8px);
+}
+
+.famstock-view button:last-child {
+	border-radius: 0 var(--border-radius-element, 8px) var(--border-radius-element, 8px) 0;
+}
+
+.famstock-view button.active {
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text);
+}
+
+/* list */
+.famstock-list {
+	overflow-x: auto;
+}
+
+.famstock-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.famstock-table th,
+.famstock-table td {
+	padding: 6px 8px;
+	text-align: start;
+	border-bottom: 1px solid var(--color-border);
+	vertical-align: middle;
+	white-space: nowrap;
+}
+
+.famstock-table td:nth-child(2) {
+	white-space: normal;
+	min-width: 12em;
+}
+
+.famstock-table th {
+	font-weight: normal;
+	color: var(--color-text-maxcontrast);
+	position: sticky;
+	top: 0;
+	background: var(--color-main-background);
+}
+
+.famstock-table th button.sort {
+	all: unset;
+	cursor: pointer;
+	color: inherit;
+}
+
+.famstock-table th button.sort:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+}
+
+.famstock-table th button.sort.active {
+	color: var(--color-main-text);
+	font-weight: bold;
+}
+
+.famstock-table .num {
+	text-align: end;
+}
+
+.famstock-table tbody tr {
+	cursor: pointer;
+}
+
+.famstock-table tbody tr:hover,
+.famstock-table tbody tr:focus-visible {
+	background: var(--color-background-hover);
+}
+
+.famstock-table td.photo,
+.famstock-table th.photo {
+	width: 40px;
+	padding-inline-end: 0;
+}
+
+.famstock-table td.photo img {
+	width: 36px;
+	height: 36px;
+	object-fit: cover;
+	border-radius: 6px;
+	display: block;
+}
+
+.famstock-table td.photo span {
+	font-size: 22px;
+}
+
+.famstock-table .brand,
+.famstock-table .qty {
+	color: var(--color-text-maxcontrast);
+}
+
+.famstock-table .loan-cell.overdue {
+	color: var(--color-error-text, var(--color-error));
+	font-weight: bold;
+}
+
+@media (max-width: 800px) {
+	.famstock-table .optional {
+		display: none;
+	}
+}
+
 /* grid */
 .famstock-grid {
 	display: grid;
@@ -636,8 +763,14 @@
 
 .famstock-fields-editor .row {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 6px;
 	align-items: center;
+}
+
+.famstock-fields-editor .row input.options {
+	flex: 1 1 100%;
+	order: 5;
 }
 
 .famstock-fields-editor .row input {
@@ -664,4 +797,39 @@
 	.loan-form {
 		grid-template-columns: 1fr;
 	}
+}
+
+/* import */
+.famstock-import-dialog {
+	width: min(960px, 96vw);
+}
+
+.famstock-import .famstock-table th {
+	position: static;
+}
+
+.famstock-import .famstock-table td.messages,
+.famstock-import .famstock-table td.sample {
+	white-space: normal;
+	min-width: 0;
+}
+
+.famstock-import .famstock-table td.sample {
+	color: var(--color-text-maxcontrast);
+	max-width: 16em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.famstock-import .famstock-table tr.invalid td {
+	background: rgba(200, 0, 0, .07);
+}
+
+.famstock-import .warning {
+	color: var(--color-warning-text, #8a5a00);
+}
+
+.famstock-import .famstock-table select {
+	margin: 0;
+	min-width: 14em;
 }

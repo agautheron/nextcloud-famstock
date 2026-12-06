@@ -21,7 +21,7 @@ class Capabilities implements ICapability {
 	 * Optional parts of the API, so clients can hide what an older server would drop:
 	 * category creation by users, extra fields per category, loans (all since 1.2).
 	 */
-	public const FEATURES = ['create-categories', 'fields', 'loans'];
+	public const FEATURES = ['create-categories', 'fields', 'loans', 'choice-fields'];
 
 	public function __construct(
 		private IAppManager $appManager,

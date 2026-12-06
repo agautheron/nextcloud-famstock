@@ -41,6 +41,7 @@ class ItemServiceTest extends TestCase {
 			['key' => 'wheels', 'label' => 'Wheel size', 'type' => 'number'],
 			['key' => 'serviced', 'label' => 'Last service', 'type' => 'date'],
 			['key' => 'helmet', 'label' => 'Helmet included', 'type' => 'bool'],
+			['key' => 'kind', 'label' => 'Kind', 'type' => 'choice', 'options' => ['Road', 'Mountain', 'Électrique']],
 		] : []);
 		$time = $this->createMock(ITimeFactory::class);
 		$time->method('getTime')->willReturn(1764930000);
@@ -264,5 +265,27 @@ class ItemServiceTest extends TestCase {
 			'start' => '2026-11-01', 'returned' => '2026-11-20', 'by' => 'mallory']]], 1, 'bob');
 		$this->assertSame('alice', $updated->getLoanList()[0]['by']);
 		$this->assertNull($updated->getActiveLoan());
+	}
+
+	public function testChoiceTakesOneOfTheOptions(): void {
+		$this->assertSame(['kind' => 'Mountain'], $this->service->validateExtra(['kind' => 'mountain '], 'bike'));
+		$this->assertSame(['kind' => 'Électrique'], $this->service->validateExtra(['kind' => 'electrique'], 'bike'));
+		$this->assertSame([], $this->service->validateExtra(['kind' => ''], 'bike'));
+		try {
+			$this->service->validateExtra(['kind' => 'Gravel'], 'bike');
+			$this->fail('ValidationException expected');
+		} catch (ValidationException $e) {
+			$this->assertSame('Choose one of: Road, Mountain, Électrique.', $e->getErrors()['extra.kind']);
+		}
+	}
+
+	public function testChoiceKeepsAValueWhoseOptionWasRemoved(): void {
+		$this->assertSame(['kind' => 'Gravel'], $this->service->validateExtra(['kind' => 'Gravel'], 'bike', ['kind' => 'Gravel']));
+	}
+
+	public function testMatchOption(): void {
+		$this->assertSame('Mi-saison', ItemService::matchOption('mi saison', ['Été', 'Mi-saison']));
+		$this->assertSame('Été', ItemService::matchOption('ETE', ['Été', 'Mi-saison']));
+		$this->assertNull(ItemService::matchOption('Automne', ['Été', 'Mi-saison']));
 	}
 }

@@ -1,6 +1,22 @@
 # Changelog
 
-All notable changes to FamStock. Format: [Keep a Changelog](https://keepachangelog.com/).
+All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.com/).
+
+## [1.3.0] - 2026-12-08
+
+### Added
+- List view: a compact table next to the cards, sortable by name, owner, size, category, location,
+  condition, purchase date, price or last change, ascending or descending; the choice is remembered
+  on the device.
+- New extra field type **list of choices**; in a category tab each list becomes a filter.
+- Shoes get a **Type** (Sport, City, Hiking, Beach) and a **Season** (Summer, Winter, Mid-season,
+  All seasons), also added on upgrade when the shoes category has no field with these keys.
+- **Other** category, created on install and upgrade: it can be renamed but not deleted, and it
+  receives imported items whose category is unknown.
+- Import from a CSV, XLSX or ODS file, with automatic column mapping (French or English headers,
+  same as the export), a per-line preview of errors, and conversion of dates, prices and conditions.
+  Import always adds new items.
+- The capability and the sync answer list the `choice-fields` feature.
 
 ## [1.2.0] - 2026-12-07
 
@@ -17,11 +33,13 @@ All notable changes to FamStock. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 - Dates are shown in the Nextcloud language rather than the browser's.
+- The app is now called **Stock** (it was FamStock). Its identifier stays `famstock`: data,
+  URLs and the API are unchanged.
 
 ## [1.1.0] - 2026-12-06
 
 ### Added
-- Categories are managed by administrators in *Administration settings → FamStock*: add, rename,
+- Categories are managed by administrators in *Administration settings → Stock*: add, rename,
   icon, size label and hint, order; a category can only be deleted when empty.
 - The allowed group can be chosen in the administration settings.
 - OCS API (`/ocs/v2.php/apps/famstock/api/v1`) for mobile clients: incremental sync with deletions,
