@@ -28,7 +28,7 @@ No build step, no external service: pictures are stored in Nextcloud's app data.
 - **Étiquettes QR** à imprimer et coller sur les boîtes ou les skis : les scanner ouvre la fiche
 - Cartes ou **liste triable**, recherche, filtres, **export CSV** et **import de fichiers CSV, Excel ou LibreOffice**
 - **API OCS** avec synchronisation hors ligne, utilisée par l'[application Android Nextcloud Stock](https://github.com/agautheron/nextcloud-famstock-android) (disponible sur F-Droid)]]></description>
-	<version>1.3.0</version>
+	<version>1.2.1</version>
 	<licence>agpl</licence>
 	<author>Arthur Gautheron</author>
 	<namespace>FamStock</namespace>

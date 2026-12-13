@@ -2,6 +2,17 @@
 
 All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.2.1] - 2026-12-13
+
+### Changed
+- Development: static analysis moves to Psalm 7 (`psalm/phar` ^7.24).
+
+### Fixed
+- Unknown notifications are rejected with Nextcloud's `UnknownNotificationException` when it
+  exists (Nextcloud 30+), with a check that recent Psalm versions accept.
+- Import: rows sent by the browser are typed as they arrive, and extra fields with a list of
+  choices keep their options in the API's text summary types.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added
