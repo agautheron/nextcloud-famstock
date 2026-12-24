@@ -5,6 +5,16 @@ check that every string of the code is translated.
 """
 
 FR = {
+    "Books": "Livres",
+    "Children's book": "Jeunesse",
+    "Comic book": "Bande dessinée",
+    "Graphic novel": "Roman graphique",
+    "Manga": "Manga",
+    "Non-fiction": "Documentaire",
+    "Novel": "Roman",
+    "Paperback": "Livre de poche",
+    "Volume": "Tome",
+    "e.g. 3": "ex. 3",
     "(lines with errors are skipped)": "(les lignes en erreur sont ignorées)",
     "A list of choices needs between 1 and %d choices.": "Une liste de choix doit avoir entre 1 et %d choix.",
     "Add items from a CSV, Excel or LibreOffice spreadsheet": "Ajouter des articles depuis un tableur CSV, Excel ou LibreOffice",

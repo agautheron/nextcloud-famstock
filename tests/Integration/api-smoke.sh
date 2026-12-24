@@ -47,6 +47,8 @@ grep -q 'data-open-item="123"' "$TMP/body" || fail "item page opens the item"
 # ---------------------------------------------------------------- categories
 call GET "$APP/api/categories"; expect 200 "list categories"
 grep -q '"key":"ski_boots"' "$TMP/body" || fail "default categories exist"
+php -r '$c=array_column(json_decode(file_get_contents("php://stdin"), true), null, "key"); exit(count($c["books"]["fields"][0]["options"] ?? []) > 1 ? 0 : 1);' < "$TMP/body" \
+	|| fail "books have a list of types"
 
 call POST "$APP/admin/categories" -H 'Content-Type: application/json' \
 	--data '{"name":"Rollers & skates","icon":"🛼","sizeLabel":"EU size"}'
@@ -175,9 +177,36 @@ check "$(json ocs.data.extra.serviced)" "2026-04-01" "extra values kept on parti
 
 ocs POST "$OCS/categories" -H 'Content-Type: application/json' --data '{"name":"Luges"}'
 expect 201 "OCS category creation"
-LUGE_ID="$(json ocs.data.id)"
+LUGE_ID="$(json ocs.data.id)"; LUGE_KEY="$(json ocs.data.key)"
 
 call DELETE "$API/$TROT_ITEM"; expect 200 "delete loan item"
+ocs PUT "$OCS/categories/$LUGE_ID" -H 'Content-Type: application/json' \
+	--data '{"fields":[{"label":"Type","type":"choice","options":["Bois"]}]}'
+expect 200 "OCS: admin adds a list of choices"
+ocs PUT "$OCS/categories/$LUGE_ID" -H 'Content-Type: application/json' \
+	--data '{"fields":[{"key":"type","label":"Type","type":"choice","options":["Bois","Plastique"]}]}'
+expect 200 "OCS: admin edits the list"
+check "$(json ocs.data.key)" "$LUGE_KEY" "category key kept"
+check "$(json ocs.data.name)" "Luges" "category name kept"
+check "$(json ocs.data.fields.0.key)" "type" "field key kept"
+check "$(json ocs.data.fields.0.options)" '["Bois","Plastique"]' "choices saved"
+ocs PUT "$OCS/categories/$LUGE_ID" -H 'Content-Type: application/json' --data '{"fields":[{"label":"Type","type":"choice","options":[]}]}'
+expect 400 "OCS: a list without choices is refused"
+ocs PUT "$OCS/categories/999999" -H 'Content-Type: application/json' --data '{"fields":[]}'; expect 404 "OCS: unknown category"
+
+# a normal user sees the categories but cannot change them
+MEMBER="stock-member-$$"; MEMBER_PASS="Stock-Pass-$$-xyz"
+ocs POST "$BASE/ocs/v2.php/cloud/users" --data-urlencode "userid=$MEMBER" --data-urlencode "password=$MEMBER_PASS"
+expect 200 "create a normal user"
+ADMIN_USER="$USER"; ADMIN_PASS="$PASS"; USER="$MEMBER"; PASS="$MEMBER_PASS"
+ocs PUT "$OCS/categories/$LUGE_ID" -H 'Content-Type: application/json' --data '{"fields":[]}'
+expect 403 "OCS: a normal user cannot edit a category"
+ocs GET "$OCS/items"; expect 200 "OCS sync of a normal user"
+grep -q '"choice-fields"' "$TMP/body" || fail "features listed for a normal user"
+if grep -q 'edit-categories' "$TMP/body"; then fail "edit-categories announced to a normal user"; fi
+USER="$ADMIN_USER"; PASS="$ADMIN_PASS"
+ocs DELETE "$BASE/ocs/v2.php/cloud/users/$MEMBER"; expect 200 "delete the normal user"
+
 call DELETE "$APP/admin/categories/$TROT_ID"; expect 200 "delete user category"
 call DELETE "$APP/admin/categories/$LUGE_ID"; expect 200 "delete OCS category"
 
@@ -224,7 +253,7 @@ done
 ocs GET "$BASE/ocs/v2.php/cloud/capabilities"; expect 200 "capabilities"
 check "$(json ocs.data.capabilities.famstock.apiVersion)" "1" "famstock capability"
 check "$(json ocs.data.capabilities.famstock.access)" "true" "capability says access granted"
-grep -q '"features":\["create-categories","fields","loans","choice-fields"\]' "$TMP/body" || fail "capability lists the features"
+grep -q '"features":\["create-categories","fields","loans","choice-fields","edit-categories"\]' "$TMP/body" || fail "capability lists the features"
 
 ocs GET "$OCS/items"; expect 200 "OCS full sync"
 check "$(json ocs.data.full)" "true" "full sync flagged"

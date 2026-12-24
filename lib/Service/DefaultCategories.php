@@ -16,8 +16,12 @@ use OCP\L10N\IFactory;
  * language. Their slugs match the categories of Stock 1.0.
  * Since 1.3 there is also « Other » (protected, receives imported items of
  * unknown categories) and shoes have « Type » and « Season » choice lists.
+ * Since 1.4 there is « Books », whose « Type » list holds the kinds of books.
  */
 class DefaultCategories {
+	/** Raised each time a version brings new defaults to existing instances. */
+	private const VERSION = 3;
+
 	public function __construct(
 		private CategoryMapper $mapper,
 		private IFactory $l10nFactory,
@@ -41,13 +45,17 @@ class DefaultCategories {
 	}
 
 	/**
-	 * Adds what 1.3 brings to existing instances, once: the « Other »
-	 * category, and the shoes' choice fields if their keys are still free.
+	 * Adds to existing instances, once, what each version brings:
+	 * - 1.3: the « Other » category, and the shoes' choice fields;
+	 * - 1.4: the type of book, on the book category people already created,
+	 *   or on a new one if there is none.
+	 * A field is only added if its key is still free.
 	 *
 	 * @return string[] what was added, for the upgrade log
 	 */
 	public function upgradeOnce(): array {
-		if ((int)$this->config->getAppValue(Application::APP_ID, 'defaults_version', '0') >= 2) {
+		$version = (int)$this->config->getAppValue(Application::APP_ID, 'defaults_version', '0');
+		if ($version >= self::VERSION) {
 			return [];
 		}
 		$l = $this->l10n();
@@ -59,23 +67,79 @@ class DefaultCategories {
 			$bySlug[$category->getSlug()] = $category;
 			$maxOrder = max($maxOrder, $category->getSortOrder());
 		}
-		if (!isset($bySlug[Category::OTHER])) {
-			$this->mapper->insert($this->other($l, $maxOrder + 1));
-			$added[] = 'other';
-		}
-		if (isset($bySlug['shoes'])) {
-			$shoes = $bySlug['shoes'];
-			$fields = $shoes->getFieldList();
-			$keys = array_column($fields, 'key');
-			$new = array_values(array_filter($this->shoeFields($l), static fn (array $f) => !in_array($f['key'], $keys, true)));
-			if ($new !== []) {
-				$shoes->setFieldList(array_merge($fields, $new));
-				$this->mapper->update($shoes);
+		if ($version < 2) {
+			if (!isset($bySlug[Category::OTHER])) {
+				$this->mapper->insert($this->other($l, ++$maxOrder));
+				$added[] = 'other';
+			}
+			if (isset($bySlug['shoes']) && $this->addMissingFields($bySlug['shoes'], $this->shoeFields($l))) {
 				$added[] = 'shoes fields';
 			}
 		}
-		$this->config->setAppValue(Application::APP_ID, 'defaults_version', '2');
+		$books = $this->findBooks($categories);
+		if ($books === null) {
+			$this->mapper->insert($this->books($l, $maxOrder + 1));
+			$added[] = 'books';
+		} elseif ($this->addMissingFields($books, $this->bookFields($l))) {
+			$added[] = 'books fields';
+		}
+		$this->config->setAppValue(Application::APP_ID, 'defaults_version', (string)self::VERSION);
 		return $added;
+	}
+
+	/**
+	 * @param list<array{key: string, label: string, type: string, options: list<string>}> $wanted
+	 * @return bool whether something was added
+	 */
+	private function addMissingFields(Category $category, array $wanted): bool {
+		$fields = $category->getFieldList();
+		$keys = array_column($fields, 'key');
+		$new = array_values(array_filter($wanted, static fn (array $f) => !in_array($f['key'], $keys, true)));
+		if ($new === []) {
+			return false;
+		}
+		$category->setFieldList(array_merge($fields, $new));
+		$this->mapper->update($category);
+		return true;
+	}
+
+	/**
+	 * The book category people created themselves before 1.4: « Livres » or
+	 * « Books » if there is one, else a name that starts so (« Livres & BD »).
+	 *
+	 * @param Category[] $categories
+	 */
+	private function findBooks(array $categories): ?Category {
+		foreach (['/^(book|livre)s?$/', '/^(book|livre)s?_/'] as $pattern) {
+			foreach ($categories as $category) {
+				if (preg_match($pattern, $category->getSlug()) === 1
+					|| preg_match($pattern, CategoryService::slugify($category->getName())) === 1) {
+					return $category;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** @return list<array{key: string, label: string, type: string, options: list<string>}> */
+	private function bookFields(IL10N $l): array {
+		return [
+			['key' => 'type', 'label' => $l->t('Type'), 'type' => 'choice',
+				'options' => [$l->t('Novel'), $l->t('Paperback'), $l->t('Graphic novel'), $l->t('Comic book'),
+					$l->t('Manga'), $l->t('Children\'s book'), $l->t('Non-fiction')]],
+		];
+	}
+
+	private function books(IL10N $l, int $sortOrder): Category {
+		$category = new Category();
+		$category->setSlug('books');
+		$category->setName($l->t('Books'));
+		$category->setIcon('📚');
+		$category->setSizeLabel($l->t('Volume'));
+		$category->setSizeHint($l->t('e.g. 3'));
+		$category->setSortOrder($sortOrder);
+		$category->setFieldList($this->bookFields($l));
+		return $category;
 	}
 
 	/** @return list<array{key: string, label: string, type: string, options: list<string>}> */
@@ -126,9 +190,10 @@ class DefaultCategories {
 			}
 			$this->mapper->insert($category);
 		}
-		$this->mapper->insert($this->other($l, count($defaults) + 1));
+		$this->mapper->insert($this->books($l, count($defaults) + 1));
+		$this->mapper->insert($this->other($l, count($defaults) + 2));
 		// nothing left for upgradeOnce() to add
-		$this->config->setAppValue(Application::APP_ID, 'defaults_version', '2');
-		return count($defaults) + 1;
+		$this->config->setAppValue(Application::APP_ID, 'defaults_version', (string)self::VERSION);
+		return count($defaults) + 2;
 	}
 }

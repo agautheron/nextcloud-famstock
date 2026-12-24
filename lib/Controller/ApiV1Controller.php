@@ -68,13 +68,21 @@ class ApiV1Controller extends OCSController {
 	}
 
 	/**
+	 * Changes a category, e.g. its lists of choices. Administrators only:
+	 * no NoAdminRequired attribute, so Nextcloud rejects everyone else.
+	 */
+	public function updateCategory(int $id): Response {
+		return $this->guarded(fn () => $this->categories->update($id, $this->inputFields(ItemApiController::CATEGORY_FIELDS)));
+	}
+
+	/**
 	 * Full inventory, or only what changed since a previous `serverTime`.
 	 * Always includes the categories and the API features, so one call is enough to sync.
 	 */
 	#[NoAdminRequired]
 	public function items(?int $since = null): Response {
 		return $this->guarded(fn () => $this->service->changesSince($since)
-			+ ['categories' => $this->categories->findAll(), 'features' => Capabilities::FEATURES]);
+			+ ['categories' => $this->categories->findAll(), 'features' => Capabilities::featuresFor($this->access->isAdmin($this->userId))]);
 	}
 
 	#[NoAdminRequired]

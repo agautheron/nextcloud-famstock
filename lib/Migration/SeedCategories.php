@@ -10,7 +10,7 @@ use OCP\Migration\IRepairStep;
 
 /**
  * Creates the default categories on install and on upgrade from 1.0,
- * and adds the defaults of later versions (« Other », shoe types).
+ * and adds the defaults of later versions (« Other », shoe types, books).
  * (Migration post-steps are skipped on fresh installs, repair steps are not.)
  */
 class SeedCategories implements IRepairStep {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FamStock\Tests\Unit\Service;
 
+use OCA\FamStock\Capabilities;
 use OCA\FamStock\Service\AccessService;
 use OCA\FamStock\Service\ValidationException;
 use OCA\FamStock\Tests\Unit\Helpers;
@@ -35,6 +36,14 @@ class AccessServiceTest extends TestCase {
 		$this->assertFalse($this->service('famille')->canAccess('bob'));
 		$this->assertTrue($this->service('famille', inGroup: true)->canAccess('bob'));
 		$this->assertTrue($this->service('famille', admin: true)->canAccess('root'));
+	}
+
+	public function testOnlyAdminsMayEditCategories(): void {
+		$this->assertFalse($this->service('', admin: true)->isAdmin(null));
+		$this->assertFalse($this->service('')->isAdmin('bob'));
+		$this->assertTrue($this->service('', admin: true)->isAdmin('root'));
+		$this->assertNotContains(Capabilities::EDIT_CATEGORIES, Capabilities::featuresFor(false));
+		$this->assertContains(Capabilities::EDIT_CATEGORIES, Capabilities::featuresFor(true));
 	}
 
 	public function testSettingAnUnknownGroupIsRejected(): void {
