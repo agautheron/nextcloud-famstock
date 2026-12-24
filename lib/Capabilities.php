@@ -23,6 +23,9 @@ class Capabilities implements ICapability {
 	 */
 	public const FEATURES = ['create-categories', 'fields', 'loans', 'choice-fields'];
 
+	/** Changing categories over OCS (since 1.4), only announced to administrators. */
+	public const EDIT_CATEGORIES = 'edit-categories';
+
 	public function __construct(
 		private IAppManager $appManager,
 		private AccessService $access,
@@ -30,14 +33,20 @@ class Capabilities implements ICapability {
 	) {
 	}
 
+	/** @return list<string> */
+	public static function featuresFor(bool $admin): array {
+		return $admin ? [...self::FEATURES, self::EDIT_CATEGORIES] : self::FEATURES;
+	}
+
 	/** @return array{famstock: array{version: string, apiVersion: int, features: list<string>, access: bool}} */
 	public function getCapabilities(): array {
+		$userId = $this->userSession->getUser()?->getUID();
 		return [
 			Application::APP_ID => [
 				'version' => $this->appManager->getAppVersion(Application::APP_ID),
 				'apiVersion' => self::API_VERSION,
-				'features' => self::FEATURES,
-				'access' => $this->access->canAccess($this->userSession->getUser()?->getUID()),
+				'features' => self::featuresFor($this->access->isAdmin($userId)),
+				'access' => $this->access->canAccess($userId),
 			],
 		];
 	}

@@ -23,8 +23,8 @@ très usé, à donner / vendre), **date et prix d'achat**, notes et **une photo*
 révision » pour les vélos, « Longueur (cm) » et « Réglage des fixations » pour les skis. Les chaussures
 ont d'office un **Type** (Sport, Ville, Randonnée, Plage) et une **Saison** (Été, Hiver, Mi-saison,
 Toutes saisons), les livres un **Type** (Roman, Livre de poche, Roman graphique, Bande dessinée, Manga,
-Jeunesse, Documentaire) ; ces listes se modifient avec le bouton *Champs* de l'administration. Dans un
-onglet, chaque liste de choix devient un filtre.
+Jeunesse, Documentaire) ; ces listes se modifient avec le bouton *Champs* de l'administration ou,
+pour un administrateur, dans l'application Android. Dans un onglet, chaque liste de choix devient un filtre.
 
 **Prêts et emprunts** : on note à qui un article est **prêté** (ou de qui il est **emprunté**), depuis
 quand, la date de retour prévue et un contact facultatif ; les noms déjà saisis sont proposés. Un
@@ -119,6 +119,7 @@ Base : `/ocs/v2.php/apps/famstock/api/v1`, authentification basique (de préfér
 |---|---|---|
 | GET | `/categories` | catégories (clé, nom, icône, libellé de taille, `fields`) |
 | POST | `/categories` | création d'une catégorie par un utilisateur (`name`, `icon`, `sizeLabel`, `sizeHint`, `fields`) |
+| PUT | `/categories/{id}` | modification partielle d'une catégorie, réservée aux administrateurs (depuis la 1.4) ; `fields` remplace toute la liste, renvoyer la `key` des champs conservés |
 | GET | `/items?since=<serverTime>` | synchro : `items`, `deleted` (ids supprimés), `categories`, `features`, `serverTime`, `full` |
 | POST | `/items` | création (JSON) |
 | GET / PUT / DELETE | `/items/{id}` | lecture, modification partielle, suppression |
@@ -130,7 +131,7 @@ Chaque article a une `revision` ; en envoyant `baseRevision` (corps JSON pour PU
 DELETE), le serveur répond **409** avec `current` (la version actuelle) si l'article a été modifié
 entre-temps. La capability `famstock` (`/ocs/v2.php/cloud/capabilities`) indique que l'app est
 installée, la version de l'API, les fonctions disponibles (`features` : `create-categories`, `fields`,
-`loans` depuis la 1.2) et si l'utilisateur y a accès.
+`loans` depuis la 1.2, `edit-categories` pour les administrateurs depuis la 1.4) et si l'utilisateur y a accès.
 
 Depuis la 1.2, un article contient aussi `extra` (objet `clé du champ → valeur texte`, `"1"` pour oui)
 et `loans` (historique complet, du plus ancien au plus récent) :

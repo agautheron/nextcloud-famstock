@@ -39,6 +39,10 @@ class AccessService {
 		}
 	}
 
+	public function isAdmin(?string $userId): bool {
+		return $userId !== null && $userId !== '' && $this->groupManager->isAdmin($userId);
+	}
+
 	public function canAccess(?string $userId): bool {
 		if ($userId === null || $userId === '') {
 			return false;

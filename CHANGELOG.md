@@ -2,7 +2,7 @@
 
 All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.com/).
 
-## [1.4.0] - Unreleased
+## [1.4.0] - 2026-12-24
 
 ### Added
 - **Books** category with a **Type** list (Novel, Paperback, Graphic novel, Comic book, Manga,
@@ -10,6 +10,19 @@ All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.
   book category you already have (« Livres », « Books »…), unless it has a field with the key `type`;
   the category is only created if there is none.
   Like any list of choices, it is edited in *Administration settings → Stock → Fields*.
+- OCS: `PUT /categories/{id}` lets administrators change a category and its lists of choices, used by
+  Nextcloud Stock 1.2 for Android; the `edit-categories` feature is announced to them only.
+
+## [1.2.1] - 2026-12-13
+
+### Changed
+- Development: static analysis moves to Psalm 7 (`psalm/phar` ^7.24).
+
+### Fixed
+- Unknown notifications are rejected with Nextcloud's `UnknownNotificationException` when it
+  exists (Nextcloud 30+), with a check that recent Psalm versions accept.
+- Import: rows sent by the browser are typed as they arrive, and extra fields with a list of
+  choices keep their options in the API's text summary types.
 
 ## [1.3.0] - 2026-12-08
 

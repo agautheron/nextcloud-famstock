@@ -7,3 +7,8 @@
 /composer.local.json
 /composer.local.lock
 __pycache__/
+/famstock.key
+/famstock.crt
+/famstock.csr
+/pub.pem
+/sig.bin

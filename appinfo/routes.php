@@ -37,6 +37,7 @@ return [
 	'ocs' => [
 		['name' => 'api_v1#categories', 'url' => '/api/v1/categories', 'verb' => 'GET'],
 		['name' => 'api_v1#createCategory', 'url' => '/api/v1/categories', 'verb' => 'POST'],
+		['name' => 'api_v1#updateCategory', 'url' => '/api/v1/categories/{id}', 'verb' => 'PUT', 'requirements' => $id],
 		['name' => 'api_v1#items', 'url' => '/api/v1/items', 'verb' => 'GET'],
 		['name' => 'api_v1#create', 'url' => '/api/v1/items', 'verb' => 'POST'],
 		['name' => 'api_v1#show', 'url' => '/api/v1/items/{id}', 'verb' => 'GET', 'requirements' => $id],
