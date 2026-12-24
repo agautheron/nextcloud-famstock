@@ -2,6 +2,15 @@
 
 All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.4.0] - Unreleased
+
+### Added
+- **Books** category with a **Type** list (Novel, Paperback, Graphic novel, Comic book, Manga,
+  Children's book, Non-fiction) that filters the category tab. On upgrade the list is added to the
+  book category you already have (« Livres », « Books »…), unless it has a field with the key `type`;
+  the category is only created if there is none.
+  Like any list of choices, it is edited in *Administration settings → Stock → Fields*.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added

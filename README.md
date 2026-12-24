@@ -6,6 +6,7 @@ Application Nextcloud simple pour gérer le stock d'équipement de la famille. C
 - 🚲 **Vélos**
 - 🎿 **Skis de descente**
 - 🥾 **Chaussures de ski**
+- 📚 **Livres**
 - 📦 **Autre** : reçoit les articles importés dont la catégorie est inconnue ; on peut la renommer mais
   pas la supprimer.
 
@@ -21,7 +22,9 @@ très usé, à donner / vendre), **date et prix d'achat**, notes et **une photo*
 (texte, nombre, date, oui / non, **liste de choix**), par exemple « Numéro de cadre » et « Date de
 révision » pour les vélos, « Longueur (cm) » et « Réglage des fixations » pour les skis. Les chaussures
 ont d'office un **Type** (Sport, Ville, Randonnée, Plage) et une **Saison** (Été, Hiver, Mi-saison,
-Toutes saisons) ; dans un onglet, chaque liste de choix devient un filtre.
+Toutes saisons), les livres un **Type** (Roman, Livre de poche, Roman graphique, Bande dessinée, Manga,
+Jeunesse, Documentaire) ; ces listes se modifient avec le bouton *Champs* de l'administration. Dans un
+onglet, chaque liste de choix devient un filtre.
 
 **Prêts et emprunts** : on note à qui un article est **prêté** (ou de qui il est **emprunté**), depuis
 quand, la date de retour prévue et un contact facultatif ; les noms déjà saisis sont proposés. Un

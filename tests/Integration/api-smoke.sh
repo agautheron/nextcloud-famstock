@@ -47,6 +47,8 @@ grep -q 'data-open-item="123"' "$TMP/body" || fail "item page opens the item"
 # ---------------------------------------------------------------- categories
 call GET "$APP/api/categories"; expect 200 "list categories"
 grep -q '"key":"ski_boots"' "$TMP/body" || fail "default categories exist"
+php -r '$c=array_column(json_decode(file_get_contents("php://stdin"), true), null, "key"); exit(count($c["books"]["fields"][0]["options"] ?? []) > 1 ? 0 : 1);' < "$TMP/body" \
+	|| fail "books have a list of types"
 
 call POST "$APP/admin/categories" -H 'Content-Type: application/json' \
 	--data '{"name":"Rollers & skates","icon":"🛼","sizeLabel":"EU size"}'
