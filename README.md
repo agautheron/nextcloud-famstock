@@ -230,6 +230,12 @@ avec les notes de `CHANGELOG.md`, puis signature et publication sur
 
 Ne commitez jamais `famstock.key`.
 
+## Usage de l'IA
+
+La majeure partie du code de cette application a été écrite avec un assistant d'IA (Claude, d'Anthropic).
+
+*AI disclosure: most of the code of this app was written with an AI assistant (Claude, by Anthropic).*
+
 ## Licence
 
 AGPL-3.0-or-later

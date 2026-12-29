@@ -17,7 +17,9 @@
 - Cards or a **sortable list**, search, filters, **CSV export** and **import from CSV, Excel or LibreOffice files**
 - **OCS API** with offline sync support, used by the [Nextcloud Stock Android app](https://github.com/agautheron/nextcloud-famstock-android) (available on F-Droid)
 
-No build step, no external service: pictures are stored in Nextcloud's app data.]]></description>
+No build step, no external service: pictures are stored in Nextcloud's app data.
+
+**AI disclosure**: most of the code of this app was written with an AI assistant (Claude, by Anthropic).]]></description>
 	<description lang="fr"><![CDATA[Suivez l'équipement de la famille : à qui appartient quoi, quelle taille, où c'est rangé et ce qui peut être transmis.
 
 - **Inventaire commun** à toute la famille (réservable à un groupe)
@@ -27,7 +29,9 @@ No build step, no external service: pictures are stored in Nextcloud's app data.
 - Pensé pour le téléphone : photo prise directement, boutons +/- pour la quantité, suggestions des propriétaires, marques et emplacements
 - **Étiquettes QR** à imprimer et coller sur les boîtes ou les skis : les scanner ouvre la fiche
 - Cartes ou **liste triable**, recherche, filtres, **export CSV** et **import de fichiers CSV, Excel ou LibreOffice**
-- **API OCS** avec synchronisation hors ligne, utilisée par l'[application Android Nextcloud Stock](https://github.com/agautheron/nextcloud-famstock-android) (disponible sur F-Droid)]]></description>
+- **API OCS** avec synchronisation hors ligne, utilisée par l'[application Android Nextcloud Stock](https://github.com/agautheron/nextcloud-famstock-android) (disponible sur F-Droid)
+
+**Usage de l'IA** : la majeure partie du code de cette application a été écrite avec un assistant d'IA (Claude, d'Anthropic).]]></description>
 	<version>1.4.0</version>
 	<licence>agpl</licence>
 	<author>Arthur Gautheron</author>
