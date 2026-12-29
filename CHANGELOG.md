@@ -2,6 +2,12 @@
 
 All notable changes to Stock. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Changed
+- The README and the app description now state that most of the code was written with an AI
+  assistant (#10).
+
 ## [1.4.0] - 2026-12-24
 
 ### Added
